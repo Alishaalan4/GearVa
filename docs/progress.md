@@ -66,7 +66,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.8 Terms and conditions page | Done | d5ae066 |
 | 7 | 7.9 Website on gearva.online, garage app on app.gearva.online | Done | ebe0e08 |
 | 7 | 7.9b Fix: gearva.online/ar showed English and "not found" | Done | 7765a3d |
-| 7 | 7.10 Message on WhatsApp (ready messages) | Written, awaiting migrate and tests | |
+| 7 | 7.10 Message on WhatsApp (ready messages) | Done | 7024fd0 |
+| 6 | 6.7 Developer PDF v1.6 (payment methods, store links) | Written, awaiting commit | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2671,6 +2672,28 @@ User request: press a button, pick a ready message, and send it from the garage'
 
 **Verified:** typecheck and lint (contracts, api, garage-web), format; after `db:migrate` and `test:prepare`, the full test run (contracts, database, api: 371 tests) with the tenancy suite and its two new cases; `whatsapp.spec.ts` 6 tests (the log test counts only SENT rows: the automatic invite and car-ready rows are SKIPPED WhatsApp rows of the same customer).
 
-**Commit:** _(pending)_ "Step 7.10: message customers on WhatsApp with ready messages"
+**Commit:** `7024fd0` "Step 7.10: message customers on WhatsApp with ready messages"
+
+---
+
+## 6.7 Developer PDF v1.6 (2026-11-30)
+
+**Summary**
+User asked whether the Flutter developer's PDF needs an update after Phase 7. Only two things touch the app: step 7.6 renamed the payment method `WHISH` to `CARD` (sent in `payments[].method` of an invoice), and steps 7.7 and 7.8 added pages the store listings need. Steps 7.1 to 7.5, 7.9 and 7.10 do not change the app.
+- mobile-api.md 1.6: 5.2 lists the payment methods (`CASH`, `CARD`) with English and Arabic labels, and says to show an unknown value as it comes.
+- mobile-brief.md 1.6: the store links (privacy, terms, support, account deletion) in section 6.
+- `Gearva-Owner-App-v1.6.pdf` on the Desktop, built as before (memory: mobile PDF build). The test owner login is not in it; the user sends it separately.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `docs/mobile-api.md` | 1.6: payment method values |
+| `docs/mobile-brief.md` | 1.6: store links |
+
+**Doc changes:** the two files above.
+
+**Verified:** format; the four store links answer 200 live (`/en/privacy`, `/en/terms`, `/en/support`, `/en/delete-account`, and `/ar/terms`); the PDF built (cover, 5.2 table and inbox pages checked as images).
+
+**Commit:** _(pending)_ "Developer PDF v1.6: payment methods and store links"
 
 ---

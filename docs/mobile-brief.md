@@ -4,6 +4,7 @@
 |---|---|---|
 | 1.0 | 2026-11-15 | First version, with API contract 1.0 |
 | 1.4 | 2026-11-18 | With API contract 1.4: **every endpoint is live** on the test server (section 7 table). A test owner login is sent in a separate message |
+| 1.6 | 2026-11-30 | With API contract 1.6: payment method `WHISH` is now `CARD` (Visa card), and the values are listed (API 5.2). Store links in section 6 ("Store requirements we already handle"): privacy, terms, support, account deletion |
 
 This brief and the API contract (`mobile-api.md`, the second part of this PDF) are everything needed to build the Gearva owner app. Updates come as new versions of this PDF; the tables at the top of both parts say what changed.
 
@@ -128,6 +129,10 @@ Status 2026-11-18: steps 6.1 to 6.5 are **live**. Push works from the server thr
 - Builds to try on real phones.
 
 ### Store requirements we already handle
-- **Privacy policy page:** `https://gearva.online/privacy` (comes with step 6.1).
+- **Store links** (live; each page also in Arabic with `/ar/` in front of the path):
+  - Privacy policy: `https://gearva.online/privacy`
+  - Terms and conditions: `https://gearva.online/terms`
+  - Support (Apple asks for a support URL): `https://gearva.online/support`
+  - Account deletion without the app (Google Play, Data safety form): `https://gearva.online/delete-account`
 - **Account deletion** inside the app (mobile-api 3.5), which Apple and Google require.
 - **No sign-up:** for the store review we provide a demo owner login on the test server.

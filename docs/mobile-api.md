@@ -10,6 +10,7 @@ The contract between the API and the owner app (V3, Flutter). The API is built t
 | 1.3 | 2026-11-16 | **Live:** inbox, push and devices (6). The types sent today: `SERVICE_REMINDER` (also a recommended service) and `WARRANTY_END`, from the garages' reminder scan, between 09:00 and 20:00 garage time. 6.2: an id that is not the owner's is `NOT_FOUND`. 6.4: one phone token belongs to one owner (the latest to register it); up to 10 phones per owner. Push needs the project's Firebase key on the server; until then the inbox works without push |
 | 1.4 | 2026-11-16 | **Live:** offers (7). 7.1: at most 50, newest first; only offers that are on, started and not ended, of garages that are not locked. 7.2 and 7.3: an offer the owner cannot see (offers turned off for that garage, ended, locked garage) is `NOT_FOUND` |
 | 1.5 | 2026-11-23 | **Live (step 7.7):** 2.6, deleting the account on the website without the app (Google Play). The app does not call it. Support page for the store listings: `https://gearva.online/support`; account deletion page: `https://gearva.online/delete-account` |
+| 1.6 | 2026-11-30 | 5.2: the payment methods are listed: `CASH` and `CARD` (Visa card). **`WHISH` no longer exists**: it was renamed `CARD` on 2026-11-21, existing payments included. Terms page for the store listings: `https://gearva.online/terms`. Nothing else changed for the app |
 
 Status of each group: **Planned**, being built, or **Live** on the test server. The changelog says when each goes live. **Live:** every group (2 to 7).
 
@@ -307,7 +308,14 @@ Newest first. `status` filter is optional: `UNPAID`, `PARTIALLY_PAID`, `PAID`, `
   "cancelReason": null
 }
 ```
-`quantity` is a decimal **string** ("1", "2.5") to keep it exact. A `CANCELLED` invoice has `cancelReason`; show it crossed out.
+`payments[].method` is one of:
+
+| Value | English | Arabic |
+|---|---|---|
+| `CASH` | Cash | نقداً |
+| `CARD` | Visa card | بطاقة فيزا |
+
+Show an unknown value as it comes (a new method may be added later). `quantity` is a decimal **string** ("1", "2.5") to keep it exact. A `CANCELLED` invoice has `cancelReason`; show it crossed out.
 
 ### 5.3 `GET /mobile/v1/invoices/{invoiceId}/pdf`
 The invoice as `application/pdf`, in the invoice's language. Save it to a temporary file and open the system viewer or share sheet. `409 INVOICE_PDF_NOT_READY` means it is being made: retry after 3 seconds, up to 5 times.

@@ -71,7 +71,7 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.11 Website price while the API wakes | Done | 370c145 |
 | 7 | 7.12 Search lists every car with its status (Overdue, Due soon, OK) | Done | 21382b0 |
 | 7 | 7.13 Customers list with plates and status | Done | 0463acf |
-| 7 | 7.14 Reminders: due soon or overdue, with Write a message | Written, awaiting push | |
+| 7 | 7.14 Reminders: due soon or overdue, with Write a message | Done | 9f86a11 |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2794,6 +2794,6 @@ User request: the Reminders page like the user's demo ("I have not seen anything
 
 **Verified:** typecheck and lint (contracts, api, garage-web), format; `reminder-api`, `reminders`, `notifications` and `tenancy` specs: 86 passed (the scan's own tests unchanged).
 
-**Commit:** _(pending)_ "Step 7.14: reminders list due soon or overdue cars"
+**Commit:** 9f86a11 "Step 7.14: reminders list due soon or overdue cars"
 
 ---

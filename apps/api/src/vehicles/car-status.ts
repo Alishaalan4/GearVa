@@ -5,6 +5,11 @@ import { fromDbDate } from '../maintenance/records.service';
 /** Worst first: a car shows the most urgent of its reminders. */
 const ORDER: Record<CarStatus, number> = { OVERDUE: 0, SOON: 1, OK: 2, NONE: 3 };
 
+/** The most urgent of several statuses (a customer's cars); NONE for none. */
+export function worstStatus(statuses: CarStatus[]): CarStatus {
+  return statuses.reduce<CarStatus>((w, s) => (ORDER[s] < ORDER[w] ? s : w), 'NONE');
+}
+
 export interface CarForStatus {
   id: string;
   currentKm: number;

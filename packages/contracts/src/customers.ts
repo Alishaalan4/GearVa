@@ -89,6 +89,10 @@ export type CustomerListQuery = z.infer<typeof customerListQuerySchema>;
 export interface CustomerListItem extends CustomerSummary {
   vehicleCount: number;
   createdAt: string;
+  /** step 7.13: the plates of their cars, oldest car first */
+  plates: string[];
+  /** step 7.13: the most urgent status of their cars (CarStatus); NONE without a car */
+  status: CarStatus;
 }
 
 /** POST /v1/customers: a phone this garage already has returns that customer (flow.md 13). */

@@ -9,6 +9,7 @@ import {
   type OwnerAppStatus,
   type Paginated,
   type UpdateCustomerInput,
+  normalizePlate,
 } from '@gearva/contracts';
 import { type Notification, Prisma, type TenantTx } from '@gearva/database';
 import { AuditService } from '../audit/audit.service';
@@ -18,6 +19,8 @@ import { AppException } from '../common/errors/app-exception';
 import { paginated, toSkipTake } from '../common/pagination';
 import { ENV, type Env } from '../config/env';
 import { NotificationsService } from '../notifications/notifications.service';
+import { SystemSettingsService } from '../system-settings/system-settings.service';
+import { carStatuses, worstStatus } from '../vehicles/car-status';
 import { toCustomerSummary, toVehicleItem } from './mappers';
 
 export function customerNotFound(): AppException {
@@ -48,6 +51,7 @@ export class CustomersService {
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
     @Inject(ENV) private readonly env: Env,
+    private readonly systemSettings: SystemSettingsService,
   ) {}
 
   /**
@@ -86,34 +90,47 @@ export class CustomersService {
     const garageId = this.db.garageId;
     const q = query.q?.trim() ?? '';
     const digits = q.replace(/\D/g, '').replace(/^0+/, '');
+    const plate = normalizePlate(q);
     const filter: Prisma.GarageCustomerWhereInput = q
       ? {
           OR: [
             { name: { contains: q, mode: 'insensitive' } },
             ...(digits.length >= 4 ? [{ owner: { phone: { endsWith: digits } } }] : []),
+            // step 7.13: a plate, by its beginning, as the search page
+            ...(plate.length >= 2
+              ? [
+                  {
+                    vehicles: {
+                      some: { deletedAt: null, plateNormalized: { startsWith: plate } },
+                    },
+                  },
+                ]
+              : []),
           ],
         }
       : {};
     const where: Prisma.GarageCustomerWhereInput = { garageId, deletedAt: null, ...filter };
-    const [rows, total] = await this.db.run(
-      async (tx) =>
-        [
-          await tx.garageCustomer.findMany({
-            where,
-            include: {
-              owner: true,
-              _count: { select: { vehicles: { where: { deletedAt: null } } } },
-            },
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            ...toSkipTake(query),
-          }),
-          await tx.garageCustomer.count({ where }),
-        ] as const,
-    );
+    const { defaultDailyKm } = await this.systemSettings.get();
+    const [rows, total, statuses] = await this.db.run(async (tx) => {
+      const found = await tx.garageCustomer.findMany({
+        where,
+        include: {
+          owner: true,
+          vehicles: { where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...toSkipTake(query),
+      });
+      const counted = await tx.garageCustomer.count({ where });
+      const cars = found.flatMap((c) => c.vehicles);
+      return [found, counted, await carStatuses(tx, garageId, cars, defaultDailyKm)] as const;
+    });
     const items = rows.map((c): CustomerListItem => ({
       ...toCustomerSummary(c),
-      vehicleCount: c._count.vehicles,
+      vehicleCount: c.vehicles.length,
       createdAt: c.createdAt.toISOString(),
+      plates: c.vehicles.map((v) => v.plate),
+      status: worstStatus(c.vehicles.map((v) => statuses.get(v.id) ?? 'NONE')),
     }));
     return paginated(items, total, query);
   }

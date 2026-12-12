@@ -170,6 +170,48 @@ describe('Customers, vehicles, search, suggestions', () => {
       expect(byPhone.body.items.map((c: { id: string }) => c.id)).toEqual([customer.id]);
       await as(owner).get('/v1/customers?pageSize=51').expect(400);
     });
+
+    it('step 7.13: the plates, the most urgent car status, and a plate filter', async () => {
+      const oilId = (
+        await platform.serviceType.findFirstOrThrow({
+          where: { garageId: null, code: 'OIL_CHANGE' },
+        })
+      ).id;
+      const customer = await addCustomer();
+      const first = newPlate();
+      const second = newPlate();
+      const fine = (await addCar(customer.id, { plate: first, odometer: 50_000 }).expect(201))
+        .body as { id: string };
+      const late = (await addCar(customer.id, { plate: second, odometer: 50_000 }).expect(201))
+        .body as { id: string };
+      for (const car of [fine, late]) {
+        await as(owner)
+          .post('/v1/visits/quick', {
+            vehicleId: car.id,
+            odometer: 50_000,
+            services: [{ serviceTypeId: oilId, unitPriceCents: 4000 }],
+          })
+          .expect(201);
+      }
+      await platform.reminder.updateMany({
+        where: { vehicleId: fine.id, kind: 'SERVICE_DUE' },
+        data: { nextDueKm: 60_000, nextDueDate: null },
+      });
+      await platform.reminder.updateMany({
+        where: { vehicleId: late.id, kind: 'SERVICE_DUE' },
+        data: { nextDueKm: 49_000, nextDueDate: null },
+      });
+
+      const res = await as(owner)
+        .get(`/v1/customers?q=${encodeURIComponent(second)}`)
+        .expect(200);
+      expect(res.body.items).toEqual([
+        expect.objectContaining({ id: customer.id, plates: [first, second], status: 'OVERDUE' }),
+      ]);
+      const noCar = await addCustomer();
+      const list = await as(owner).get('/v1/customers?pageSize=1').expect(200);
+      expect(list.body.items[0]).toMatchObject({ id: noCar.id, plates: [], status: 'NONE' });
+    });
   });
 
   describe('vehicles (flow.md 3.2)', () => {

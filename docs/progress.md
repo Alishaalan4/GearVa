@@ -69,7 +69,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.10 Message on WhatsApp (ready messages) | Done | 7024fd0 |
 | 6 | 6.7 Developer PDF v1.6 (payment methods, store links) | Done | eeef232 |
 | 7 | 7.11 Website price while the API wakes | Done | 370c145 |
-| 7 | 7.12 Search lists every car with its status (Overdue, Due soon, OK) | Written, awaiting push | |
+| 7 | 7.12 Search lists every car with its status (Overdue, Due soon, OK) | Done | 21382b0 |
+| 7 | 7.13 Customers list with plates and status | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2745,6 +2746,29 @@ User request: the search page like the user's demo (`Gearva_Demo.html`): every c
 
 **Verified:** typecheck and lint (contracts, database, api, garage-web), format; `customers.spec.ts` and `tenancy.spec.ts`: 78 passed; `demo:cars` on the local database: the six statuses computed as listed, `--remove`, adding again, and the "already there" guard.
 
-**Commit:** _(pending)_ "Step 7.12: search lists every car with its status"
+**Commit:** `21382b0` "Step 7.12: search lists every car with its status"
+
+---
+
+## 7.13 Customers list with plates and status (2026-12-12)
+
+**Summary**
+User request: the Customers page like the user's demo. Each row: the name; the phone and the plates (or "No car yet"); the most urgent status of the customer's cars (`CarStatusPill`, rules of step 7.12). The filter also finds a plate. Title with the number of customers, "New customer", one card with the box and the rows, pages of 20 (the shared `Pager`), wider page.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/contracts/src/customers.ts` | `plates` and `status` on `CustomerListItem` |
+| `apps/api/src/customers/customers.service.ts` | Plates, statuses (`carStatuses`), plate filter |
+| `apps/api/src/vehicles/car-status.ts` | `worstStatus` |
+| `apps/garage-web/features/customers/customer-list.tsx` | The new list |
+| `apps/garage-web/messages/en.json`, `ar.json` | `customerList` |
+| `apps/api/test/customers.spec.ts` | Plates, worst status, plate filter, customer without a car |
+
+**Doc changes:** flow.md 3.3 (the Customers page since step 7.13).
+
+**Verified:** typecheck and lint (api, garage-web), format; `customers.spec.ts` and `tenancy.spec.ts`: 79 passed.
+
+**Commit:** _(pending)_ "Step 7.13: customers list with plates and status"
 
 ---

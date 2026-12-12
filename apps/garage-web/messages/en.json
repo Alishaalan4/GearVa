@@ -495,27 +495,22 @@
     "logoType": "Use a PNG or JPEG image."
   },
   "reminders": {
-    "title": "Reminders due",
-    "intro": "Customers to remind today on WhatsApp: they have no email, or their email failed. Customers with an email get theirs automatically.",
-    "empty": "Nobody to remind right now.",
-    "count": "{count, plural, one {# reminder} other {# reminders}} to send",
-    "firstReminder": "Reminder",
+    "pageTitle": "Reminders",
+    "subtitle": "Customers who are due soon or overdue",
+    "automatic": "Automatic on",
+    "automaticText": "Customers with an email get their reminders by email during the day, with follow-ups. The others are marked \"To send\": write them on WhatsApp here.",
+    "empty": "No car is due soon or overdue right now.",
+    "toSend": "To send",
     "followUp": "Follow-up {number}",
     "emailFailed": "Email failed",
-    "kinds": {
-      "SERVICE_DUE": "{service}",
-      "WARRANTY_END": "Warranty ends: {service}",
-      "RECOMMENDED_NEXT": "Recommended: {service}"
-    },
-    "dueAt": "due at {km}",
-    "dueOn": "due on {date}",
-    "dueAtOrOn": "due at {km} or on {date}",
-    "estimated": "The car is now at about {km}.",
-    "sendWhatsapp": "Send on WhatsApp",
-    "markSent": "Mark as sent",
-    "pageTitle": "Reminders",
+    "recommended": "Recommended: {service}",
+    "next": "next {value}",
+    "write": "Write a message",
+    "message": "Message",
+    "openWhatsapp": "Open in WhatsApp",
+    "opened": "WhatsApp is open with the message. Press send there. Gearva notes that it was sent.",
     "tabs": {
-      "due": "To send",
+      "due": "Due soon or overdue",
       "log": "Message log"
     }
   },

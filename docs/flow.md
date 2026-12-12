@@ -29,6 +29,7 @@ How the system behaves, step by step. `database.md` defines the tables used here
 | See income summary, revenue screens, debt list | yes | yes | no | debt list only |
 | Reminders due list (send on WhatsApp, section 9.5) | yes | yes | no | yes |
 | Message a customer on WhatsApp (ready messages, section 9.7) | yes | yes | no | yes |
+| Due soon or overdue list (section 9.8) | yes | yes | no | yes |
 | Notification log | yes | yes | no | no |
 | Offers and broadcasts | yes | yes | no | no |
 | Staff, garage settings, branch name/address/phone | yes | no | no | no |
@@ -455,6 +456,8 @@ flowchart LR
 
 ### 9.5 WhatsApp list
 
+**Since step 7.14** the Reminders page shows the list of 9.8 instead of this one: every car due soon or overdue, with this list's reminders marked "To send", and **Write a message** in place of "Send on WhatsApp" and "Mark as sent" (opening WhatsApp counts the round). The API below is unchanged.
+
 **In garage-web (step 7.3):** one **Reminders** page with two tabs: **To send** (this list; owner, managers, receptionists) and **Message log** (section 9.4; owner and managers, so receptionists see no tabs). `/reminders?tab=log` opens the log, and the old `/notifications` address sends there.
 
 A "Reminders due" screen for OWNER, MANAGER and RECEPTIONIST lists the due reminders (9.1) that this round has not reached by email: customer, car, plate, service, due km or date, and the number of earlier reminders.
@@ -483,6 +486,14 @@ User request 2026-11-27: staff message a customer from their own WhatsApp with a
 - Staff may change the text, then **Open in WhatsApp** opens `https://wa.me/<phone>?text=<message>` and they press send there.
 - Opening WhatsApp writes a `WHATSAPP` notification, status `SENT` (as "Mark as sent" in 9.5, Gearva trusts the button): type `CAR_READY`, `INVOICE`, `PAYMENT_REMINDER`, `SERVICE_REMINDER`, or `MESSAGE` for "Thank you" and "My own message"; `payload` `{ template }` only, never the text; `refType` `visit` or `customer`; a new dedupe key per click (`WHATSAPP:{uuid}`). It does not count a reminder round: due reminders are still sent from the list in 9.5. The audit row `customer.whatsapp_message` records who sent it.
 - API: `GET /v1/customers/:customerId/whatsapp?visitId=` → `{ phone, locale, messages: [{ template, text }] }`; `POST /v1/customers/:customerId/whatsapp-sent` `{ template, visitId? }` → `{ id, notificationId }` (30 a minute). A message that does not fit (for example "Payment reminder" with nothing owed, or "Car is ready" without a visit) is `400`; a visit of another customer is `404`.
+
+### 9.8 Due soon or overdue (step 7.14)
+User request 2026-12-12, from the user's demo: the Reminders page lists **every customer whose car is due soon or overdue**, so staff see who needs a reminder even when email already reached them.
+- Each open service or recommended reminder (not a warranty end) whose status (9.1 rule, as on the search page, flow.md 3.3) is **Overdue** or **Due soon**. Customers who opted out of reminders and deleted cars are left out. Overdue first, then the soonest (its date, or the day the estimate reaches its km).
+- Each row: the customer, the car and plate, the service and its next km or date, the status; "To send" (or "Follow-up N") when the reminder is on the WhatsApp list of 9.5 (its round is due and email has not reached it), and "Email failed" when its email failed.
+- **Write a message** shows the reminder's WhatsApp text (as in 9.5, in the customer's language), which staff may change, and **Open in WhatsApp**. Opening WhatsApp records it: a round marked "To send" is counted as "Mark as sent" (`POST /v1/reminders/:id/whatsapp-sent`); otherwise it is logged as a service reminder from the customer (`POST /v1/customers/:id/whatsapp-sent`, template `SERVICE_DUE`, 9.7).
+- A card at the top says reminders are automatic: customers with an email get them by email during the day with follow-ups; the others are marked "To send".
+- API: `GET /v1/reminders/attention` (owner, managers, receptionists; paginated, 60 a minute): `reminderId`, `kind`, `status` (`SOON`, `OVERDUE`), customer, car, service name in both languages, `dueKm`, `dueDate`, `estimatedKm` (in the car's unit), `round` (or null), `emailFailed`, `lastNotifiedAt`, `whatsapp: { phone, text }`.
 
 ---
 
@@ -639,7 +650,7 @@ The super admin's view of `audit_logs` (database.md 4.6) across all garages, rea
 /v1/service-types
 /v1/invoices, /v1/invoices/:id/payments, /v1/invoices/:id/cancel, /v1/invoices/:id/pdf
 /v1/debts
-/v1/reminders/due, /v1/reminders/:id/whatsapp-sent, /v1/reminder-settings, /v1/notifications
+/v1/reminders/due, /v1/reminders/attention, /v1/reminders/:id/whatsapp-sent, /v1/reminder-settings, /v1/notifications
 /v1/customers/:id/whatsapp, /v1/customers/:id/whatsapp-sent   ready WhatsApp messages (9.7)
 /v1/offers
 /v1/reports/*                 revenue screens

@@ -70,7 +70,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 6 | 6.7 Developer PDF v1.6 (payment methods, store links) | Done | eeef232 |
 | 7 | 7.11 Website price while the API wakes | Done | 370c145 |
 | 7 | 7.12 Search lists every car with its status (Overdue, Due soon, OK) | Done | 21382b0 |
-| 7 | 7.13 Customers list with plates and status | Written, awaiting push | |
+| 7 | 7.13 Customers list with plates and status | Done | 0463acf |
+| 7 | 7.14 Reminders: due soon or overdue, with Write a message | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2769,6 +2770,30 @@ User request: the Customers page like the user's demo. Each row: the name; the p
 
 **Verified:** typecheck and lint (api, garage-web), format; `customers.spec.ts` and `tenancy.spec.ts`: 79 passed.
 
-**Commit:** _(pending)_ "Step 7.13: customers list with plates and status"
+**Commit:** `0463acf` "Step 7.13: customers list with plates and status"
+
+---
+
+## 7.14 Reminders: due soon or overdue, with Write a message (2026-12-12)
+
+**Summary**
+User request: the Reminders page like the user's demo ("I have not seen anything to have a reminder for": the old list showed only reminders email had not reached and due right now). The page now lists every customer whose car is due soon or overdue (flow.md 9.8), overdue first, each with the service and its next km or date, the status, "To send" / "Follow-up N" and "Email failed" when they apply, and **Write a message**: the reminder's WhatsApp text, editable, and **Open in WhatsApp**, which counts a "To send" round (as "Mark as sent") or else logs a service reminder message. A card at the top explains the automatic reminders. The old "To send" list component is removed; its API stays.
+- **API:** `GET /v1/reminders/attention`. `RemindersService.findOpen` now gives every open reminder with its status and the round due now; `findDue` (the scan, the 9.5 list) keeps only those with a round, so the scan is unchanged. `ReminderListService.toSend` is the shared "email has not reached it" filter. `whatsappText` splits the text from `whatsappUrl`.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/contracts/src/reminders.ts` | `ReminderAttentionItem` |
+| `apps/api/src/reminders/reminders.service.ts` | `findOpen`, `needingAttention`, `whatsappText` |
+| `apps/api/src/reminders/reminder-list.service.ts`, `reminders.controller.ts` | `attention`, `toSend` |
+| `apps/garage-web/features/reminders/reminders-attention.tsx` (new), `reminders-page.tsx`; `reminders-due.tsx` removed | The new list |
+| `apps/garage-web/messages/en.json`, `ar.json` | `reminders` |
+| `apps/api/test/reminder-api.spec.ts`, `tenancy.spec.ts` | The list, order, counting, opt-out, roles; tenancy case |
+
+**Doc changes:** flow.md roles table, 9.5 (the page since 7.14), new 9.8, API list (14).
+
+**Verified:** typecheck and lint (contracts, api, garage-web), format; `reminder-api`, `reminders`, `notifications` and `tenancy` specs: 86 passed (the scan's own tests unchanged).
+
+**Commit:** _(pending)_ "Step 7.14: reminders list due soon or overdue cars"
 
 ---

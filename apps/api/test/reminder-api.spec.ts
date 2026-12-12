@@ -4,7 +4,11 @@
 // Tenant isolation for these endpoints lives in tenancy.spec.ts (README 5.1.6).
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import type { DueReminderItem, NotificationLogItem } from '@gearva/contracts';
+import type {
+  DueReminderItem,
+  NotificationLogItem,
+  ReminderAttentionItem,
+} from '@gearva/contracts';
 import type { PrismaClient } from '@gearva/database';
 import request from 'supertest';
 import { PlatformDb } from '../src/common/db/platform-db';
@@ -226,6 +230,63 @@ describe('Reminder API', () => {
       await as(mechanic)
         .post(`/v1/reminders/${reminderId}/whatsapp-sent`, { round: 1 })
         .expect(403);
+    });
+  });
+
+  describe('due soon or overdue (step 7.14, flow.md 9.7)', () => {
+    async function attention(cookie = owner): Promise<ReminderAttentionItem[]> {
+      const res = await as(cookie).get('/v1/reminders/attention?pageSize=50').expect(200);
+      return res.body.items as ReminderAttentionItem[];
+    }
+
+    it('lists due soon and overdue cars, overdue first, never an OK one', async () => {
+      const soon = await dueCar();
+      const late = await dueCar();
+      const fine = await dueCar();
+      await platform.reminder.update({
+        where: { id: late.reminderId },
+        data: { nextDueKm: 49_000 },
+      });
+      await platform.reminder.update({
+        where: { id: fine.reminderId },
+        data: { nextDueKm: 90_000 },
+      });
+      const items = await attention();
+      const ids = items.map((i) => i.reminderId);
+      expect(ids).not.toContain(fine.reminderId);
+      expect(ids.indexOf(late.reminderId)).toBeLessThan(ids.indexOf(soon.reminderId));
+      expect(items.find((i) => i.reminderId === late.reminderId)).toMatchObject({
+        status: 'OVERDUE',
+        round: 1,
+        dueKm: 49_000,
+        customer: { id: late.customer.id },
+      });
+      const item = items.find((i) => i.reminderId === soon.reminderId);
+      expect(item).toMatchObject({ status: 'SOON', round: 1, emailFailed: false });
+      expect(item?.whatsapp.phone).toBe(soon.phone.replace(/\D/g, ''));
+      expect(item?.whatsapp.text).toContain('Kia Rio');
+    });
+
+    it('a round sent on WhatsApp is counted; the car stays listed with nothing to count', async () => {
+      const { reminderId } = await dueCar();
+      await as(receptionist)
+        .post(`/v1/reminders/${reminderId}/whatsapp-sent`, { round: 1 })
+        .expect(200);
+      const item = (await attention()).find((i) => i.reminderId === reminderId);
+      expect(item).toMatchObject({ status: 'SOON', round: null });
+      expect(item?.lastNotifiedAt).not.toBeNull();
+    });
+
+    it('leaves out customers who opted out of reminders', async () => {
+      const { reminderId, customer } = await dueCar();
+      await as(owner).patch(`/v1/customers/${customer.id}`, { remindersOptOut: true }).expect(200);
+      expect((await attention()).map((i) => i.reminderId)).not.toContain(reminderId);
+    });
+
+    it('is for the owner, managers and receptionists, not mechanics', async () => {
+      await attention(manager);
+      await attention(receptionist);
+      await as(mechanic).get('/v1/reminders/attention').expect(403);
     });
   });
 

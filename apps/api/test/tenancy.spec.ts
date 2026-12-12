@@ -570,6 +570,21 @@ describe('Tenant isolation (test:tenancy)', () => {
       );
     },
 
+    'GET /v1/reminders/attention': async () => {
+      // Both garages' oil-change reminders are overdue; A lists only its own.
+      for (const side of [a, b]) {
+        await platform.reminder.updateMany({
+          where: { garageId: side.garage.garageId, kind: 'SERVICE_DUE', status: 'ACTIVE' },
+          data: { nextDueKm: 0 },
+        });
+      }
+      const res = await asA.get('/v1/reminders/attention?pageSize=50').expect(200);
+      expect(res.body.total).toBeGreaterThan(0);
+      const ids = res.body.items.map((d: { reminderId: string }) => d.reminderId);
+      const rows = await platform.reminder.findMany({ where: { id: { in: ids } } });
+      expect(new Set(rows.map((r) => r.garageId))).toEqual(new Set([a.garage.garageId]));
+    },
+
     'POST /v1/reminders/:reminderId/whatsapp-sent': async () => {
       const reminder = await platform.reminder.findFirstOrThrow({
         where: { garageId: b.garage.garageId, kind: 'SERVICE_DUE', status: 'ACTIVE' },

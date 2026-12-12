@@ -212,6 +212,42 @@ export interface DueReminderItem {
   whatsappUrl: string;
 }
 
+/**
+ * GET /v1/reminders/attention (step 7.14, flow.md 9.7): an open service or recommended
+ * reminder that is due soon or overdue, overdue first.
+ */
+export interface ReminderAttentionItem {
+  reminderId: string;
+  kind: 'SERVICE_DUE' | 'RECOMMENDED_NEXT';
+  status: 'SOON' | 'OVERDUE';
+  customer: { id: string; name: string; phone: string };
+  vehicle: {
+    id: string;
+    plate: string;
+    make: string;
+    model: string;
+    distanceUnit: DistanceUnit;
+  };
+  serviceName: { en: string; ar: string };
+  /** in the car's unit */
+  dueKm: number | null;
+  /** YYYY-MM-DD */
+  dueDate: string | null;
+  /** in the car's unit */
+  estimatedKm: number;
+  /**
+   * The round to count when staff send it on WhatsApp: due now, and email has not
+   * reached it (the 9.5 list). Null: nothing to count (the email went, or the next
+   * follow-up is not due yet); a message is then only logged.
+   */
+  round: number | null;
+  emailFailed: boolean;
+  /** when the last round went out */
+  lastNotifiedAt: string | null;
+  /** the ready WhatsApp message, in the customer's language; digits-only phone */
+  whatsapp: { phone: string; text: string };
+}
+
 /** POST /v1/reminders/:reminderId/whatsapp-sent: the round shown on the list. */
 export const markWhatsappSentSchema = z.object({
   round: z

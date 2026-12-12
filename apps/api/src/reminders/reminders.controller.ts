@@ -14,6 +14,7 @@ import {
   type DueReminderItem,
   type MarkWhatsappSentResponse,
   type Paginated,
+  type ReminderAttentionItem,
   markWhatsappSentSchema,
 } from '@gearva/contracts';
 import { createZodDto } from 'nestjs-zod';
@@ -34,6 +35,14 @@ export class RemindersController {
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   due(@Query() query: PaginationQueryDto): Promise<Paginated<DueReminderItem>> {
     return this.list.due(query);
+  }
+
+  /** Step 7.14 (flow.md 9.7): due soon or overdue, with the ready WhatsApp message. */
+  @Get('attention')
+  @Roles('OWNER', 'MANAGER', 'RECEPTIONIST')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  attention(@Query() query: PaginationQueryDto): Promise<Paginated<ReminderAttentionItem>> {
+    return this.list.attention(query);
   }
 
   @Post(':reminderId/whatsapp-sent')

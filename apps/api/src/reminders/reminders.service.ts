@@ -6,6 +6,8 @@ import {
   localMonth,
   monthStart,
   nextDaytimeStart,
+  type NextServiceStatus,
+  nextServiceStatus,
   reminderRound,
   type SystemSettings,
 } from '@gearva/contracts';
@@ -44,6 +46,15 @@ export interface DueReminder {
   estimatedKm: number;
   vehicle: Vehicle;
   customer: GarageCustomer & { owner: Owner };
+}
+
+/**
+ * Step 7.14: an open reminder with its status (nextServiceStatus, flow.md 9.1), and the
+ * round to send now, or null when none is due (sent, and its follow-up not yet).
+ */
+export interface OpenReminder extends Omit<DueReminder, 'round'> {
+  round: number | null;
+  status: NextServiceStatus;
 }
 
 export interface ScanResult {
@@ -169,6 +180,20 @@ export class RemindersService implements OnApplicationBootstrap {
   }
 
   /**
+   * Step 7.14: the open service and recommended reminders of the current garage that are
+   * due soon or overdue (flow.md 9.7 list), each with the round to send now, if any.
+   */
+  async needingAttention(now = new Date()): Promise<OpenReminder[]> {
+    const garageId = this.db.garageId;
+    const system = await this.systemSettings.get();
+    const open = await this.db.run(async (tx) => {
+      const garage = await tx.garage.findUniqueOrThrow({ where: { id: garageId } });
+      return this.findOpen(tx, garage, now, system);
+    });
+    return open.filter((o) => o.reminder.kind !== 'WARRANTY_END' && o.status !== 'OK');
+  }
+
+  /**
    * flow.md 9.1: the reminders of this garage that are due now, with the round to send.
    * Opted-out and deleted customers and deleted cars are left out.
    */
@@ -178,6 +203,19 @@ export class RemindersService implements OnApplicationBootstrap {
     now: Date,
     system: SystemSettings,
   ): Promise<DueReminder[]> {
+    const open = await this.findOpen(tx, garage, now, system);
+    return open.flatMap(({ reminder, round, estimatedKm, vehicle, customer }) =>
+      round === null ? [] : [{ reminder, round, estimatedKm, vehicle, customer }],
+    );
+  }
+
+  /** Every open reminder of the garage with its status and the round due now (or null). */
+  private async findOpen(
+    tx: TenantTx,
+    garage: Pick<Garage, 'id' | 'timezone'>,
+    now: Date,
+    system: SystemSettings,
+  ): Promise<OpenReminder[]> {
     const settings = await tx.garageSettings.findUniqueOrThrow({ where: { garageId: garage.id } });
     const reminders = await tx.reminder.findMany({
       where: {
@@ -193,7 +231,7 @@ export class RemindersService implements OnApplicationBootstrap {
       orderBy: { createdAt: 'asc' },
     });
     const today = localDate(now, garage.timezone);
-    const due: DueReminder[] = [];
+    const open: OpenReminder[] = [];
     for (const { vehicle, ...reminder } of reminders) {
       const estimatedKm = estimateCurrentKm({
         currentKm: vehicle.currentKm,
@@ -215,11 +253,23 @@ export class RemindersService implements OnApplicationBootstrap {
           followUpDays: system.reminderFollowUpDays,
         },
       );
-      if (round === null) continue;
+      const status = nextServiceStatus(
+        {
+          kind: reminder.kind,
+          nextDueKm: reminder.nextDueKm,
+          nextDueDate: fromDbDate(reminder.nextDueDate),
+        },
+        {
+          estimatedKm,
+          today,
+          leadKm: settings.reminderLeadKm,
+          leadDays: settings.reminderLeadDays,
+        },
+      );
       const { customer, ...car } = vehicle;
-      due.push({ reminder, round, estimatedKm, vehicle: car as Vehicle, customer });
+      open.push({ reminder, round, status, estimatedKm, vehicle: car as Vehicle, customer });
     }
-    return due;
+    return open;
   }
 
   /**
@@ -241,7 +291,7 @@ export class RemindersService implements OnApplicationBootstrap {
   }
 
   /** The name of the reminder's service in the customer's language. */
-  serviceName(due: DueReminder): string {
+  serviceName(due: Omit<DueReminder, 'round'>): string {
     const { serviceType, sourceRecord } = due.reminder;
     if (sourceRecord.customName) return sourceRecord.customName;
     if (!serviceType) return '';
@@ -249,9 +299,15 @@ export class RemindersService implements OnApplicationBootstrap {
   }
 
   /** flow.md 9.5: a wa.me link with the message written in the customer's language. */
-  whatsappUrl(due: DueReminder, garageName: string): string {
+  whatsappUrl(due: Omit<DueReminder, 'round'>, garageName: string): string {
+    const phone = due.customer.owner.phone.replace(/\D/g, '');
+    return `https://wa.me/${phone}?text=${encodeURIComponent(this.whatsappText(due, garageName))}`;
+  }
+
+  /** The WhatsApp message of a reminder, in the customer's language (flow.md 9.5, 9.7). */
+  whatsappText(due: Omit<DueReminder, 'round'>, garageName: string): string {
     const { reminder, vehicle, customer } = due;
-    const text = whatsappReminderText(
+    return whatsappReminderText(
       reminder.kind,
       {
         customerName: customer.name,
@@ -268,7 +324,6 @@ export class RemindersService implements OnApplicationBootstrap {
       },
       localeOf(customer.owner),
     );
-    return `https://wa.me/${customer.owner.phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
   }
 
   private reminderEmail(due: DueReminder, garage: Pick<Garage, 'id' | 'name'>): NewNotification {

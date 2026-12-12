@@ -638,6 +638,7 @@
       "perYear": "per year",
       "details": "Each extra branch {branch} a year. The first {days} days are free. Pay in cash or by Visa card.",
       "ask": "Ask us for the price when we contact you.",
+      "loading": "Loading the price…",
       "included": {
         "customers": "Unlimited customers and cars",
         "reminders": "Reminders by email and WhatsApp",

@@ -67,7 +67,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.9 Website on gearva.online, garage app on app.gearva.online | Done | ebe0e08 |
 | 7 | 7.9b Fix: gearva.online/ar showed English and "not found" | Done | 7765a3d |
 | 7 | 7.10 Message on WhatsApp (ready messages) | Done | 7024fd0 |
-| 6 | 6.7 Developer PDF v1.6 (payment methods, store links) | Written, awaiting commit | |
+| 6 | 6.7 Developer PDF v1.6 (payment methods, store links) | Done | eeef232 |
+| 7 | 7.11 Website price while the API wakes | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2694,6 +2695,27 @@ User asked whether the Flutter developer's PDF needs an update after Phase 7. On
 
 **Verified:** format; the four store links answer 200 live (`/en/privacy`, `/en/terms`, `/en/support`, `/en/delete-account`, and `/ar/terms`); the PDF built (cover, 5.2 table and inbox pages checked as images).
 
-**Commit:** _(pending)_ "Developer PDF v1.6: payment methods and store links"
+**Commit:** `eeef232` "Developer PDF v1.6: payment methods and store links"
+
+---
+
+## 7.11 Website price while the API wakes (2026-12-12)
+
+**Summary**
+User report: the website (`gearva.online/en`) shows "Ask us for the price" although the price is set in the admin settings; after pressing Save there it appears, and the user thought it had to be saved every day. Cause: the price is saved once and kept, but on the free Render plan the API sleeps after 15 quiet minutes and takes up to 2 minutes to wake (97 seconds measured on 2026-11-25). The page showed "Ask us" while waiting, and gave up after 2 quick retries. Opening the admin woke the API, so the price then appeared.
+- The price request now retries every 10 seconds, 15 times (2.5 minutes), and the page shows "$···" with "Loading the price…" meanwhile; "Ask us for the price" only when the API never answers.
+- The lasting fix is the paid plan (the API does not sleep), due anyway before the free database ends (~2026-12-21).
+
+**Files changed**
+| File | Change |
+|---|---|
+| `apps/garage-web/features/website/landing-page.tsx` | Retries and the loading state |
+| `apps/garage-web/messages/en.json`, `ar.json` | `website.pricing.loading` |
+
+**Doc changes:** flow.md 11.6 (the price while the API wakes).
+
+**Verified:** typecheck and lint (garage-web), format.
+
+**Commit:** _(pending)_ "Step 7.11: website price waits for the API to wake"
 
 ---

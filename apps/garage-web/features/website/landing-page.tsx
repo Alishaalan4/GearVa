@@ -60,6 +60,12 @@ export function LandingPage() {
     queryKey: ['public', 'pricing'],
     queryFn: () => api<PublicPricing>('/v1/public/pricing'),
     staleTime: 10 * 60_000,
+    // Step 7.11: on the free hosting plan the API sleeps after 15 quiet minutes and takes
+    // up to 2 minutes to wake. Keep asking every 10 seconds for 2.5 minutes (the price is
+    // saved once in the admin settings; it is only waiting for the API), and show
+    // "loading" meanwhile, not "ask us".
+    retry: 15,
+    retryDelay: 10_000,
   });
 
   return (
@@ -167,8 +173,15 @@ export function LandingPage() {
                     })}
                   </p>
                 </>
-              ) : (
+              ) : pricing.isError ? (
                 <p className="mt-2 text-sidebar-ink">{t('pricing.ask')}</p>
+              ) : (
+                <div aria-busy="true">
+                  <p className="text-5xl font-extrabold text-sidebar-ink motion-safe:animate-pulse">
+                    $···
+                  </p>
+                  <p className="mt-2 text-sidebar-ink">{t('pricing.loading')}</p>
+                </div>
               )}
             </div>
             <div>

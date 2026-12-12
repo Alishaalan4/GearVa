@@ -12,7 +12,7 @@ export function HomeScreen() {
   if (!me) return null;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       <SearchPanel />
       {me.role === 'OWNER' && (
         <p className="text-sm text-muted">

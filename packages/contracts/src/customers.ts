@@ -172,8 +172,9 @@ export interface PlateExistsDetails {
 // ---------------------------------------------------------------------------
 
 /** One box for a plate or a phone number. */
+/** Step 7.12: empty lists every car of the garage (the search page opens with them). */
 export const searchQuerySchema = paginationQuerySchema.extend({
-  q: z.string().trim().min(2).max(40),
+  q: z.string().trim().max(40).default(''),
 });
 export type SearchQuery = z.infer<typeof searchQuerySchema>;
 
@@ -183,5 +184,13 @@ export type SearchQuery = z.infer<typeof searchQuerySchema>;
  */
 export interface SearchResult {
   customer: CustomerSummary;
-  vehicle: VehicleItem | null;
+  vehicle: (VehicleItem & { status: CarStatus }) | null;
 }
+
+/**
+ * Step 7.12 (flow.md 3.3): how a car stands with its next services, by the reminder
+ * rule (nextServiceStatus, flow.md 9.1): the worst of its open service and recommended
+ * reminders (a warranty end is not a service). NONE: no open reminder.
+ */
+export const CAR_STATUSES = ['OVERDUE', 'SOON', 'OK', 'NONE'] as const;
+export type CarStatus = (typeof CAR_STATUSES)[number];

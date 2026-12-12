@@ -261,11 +261,74 @@ describe('Customers, vehicles, search, suggestions', () => {
       ]);
     });
 
-    it('needs at least 2 characters and pages its results', async () => {
-      await as(owner).get('/v1/search?q=a').expect(400);
+    it('pages its results, at most 50 a page', async () => {
       await as(owner).get('/v1/search?q=ab&pageSize=51').expect(400);
+      await as(owner)
+        .get(`/v1/search?q=${'x'.repeat(41)}`)
+        .expect(400);
       const res = await as(owner).get('/v1/search?q=zz-no-such&pageSize=5').expect(200);
       expect(res.body).toEqual({ items: [], page: 1, pageSize: 5, total: 0 });
+    });
+
+    it('step 7.12: an empty box lists every car, the most recently seen first', async () => {
+      const customer = await addCustomer();
+      const car = (await addCar(customer.id).expect(201)).body as { id: string };
+      const all = await as(owner).get('/v1/search?pageSize=50').expect(200);
+      expect(all.body.items[0]).toEqual({
+        customer: expect.objectContaining({ id: customer.id }),
+        vehicle: expect.objectContaining({ id: car.id, status: 'NONE' }),
+      });
+      const counted = await platform.garageCustomer.count({
+        where: { garageId: g.garageId, deletedAt: null },
+      });
+      expect(all.body.total).toBeGreaterThanOrEqual(counted);
+    });
+
+    it('step 7.12: finds a customer by any part of the name', async () => {
+      const phone = randomPhone();
+      const name = `Zeina ${randomUUID().slice(0, 8)}`;
+      const customer = (await as(owner).post('/v1/customers', { name, phone }).expect(201))
+        .body as { id: string };
+      const res = await as(owner)
+        .get(`/v1/search?q=${encodeURIComponent(name.slice(3).toUpperCase())}`)
+        .expect(200);
+      expect(res.body.items).toEqual([
+        { customer: expect.objectContaining({ id: customer.id }), vehicle: null },
+      ]);
+    });
+
+    it('step 7.12: each car shows Overdue, Due soon or OK from its reminders', async () => {
+      const oilId = (
+        await platform.serviceType.findFirstOrThrow({
+          where: { garageId: null, code: 'OIL_CHANGE' },
+        })
+      ).id;
+      const customer = await addCustomer();
+      const plate = newPlate();
+      const car = (await addCar(customer.id, { plate, odometer: 50_000 }).expect(201)).body as {
+        id: string;
+      };
+      await as(owner)
+        .post('/v1/visits/quick', {
+          vehicleId: car.id,
+          odometer: 50_000,
+          services: [{ serviceTypeId: oilId, unitPriceCents: 4000 }],
+        })
+        .expect(201);
+      const statusAt = async (nextDueKm: number) => {
+        await platform.reminder.updateMany({
+          where: { vehicleId: car.id, kind: 'SERVICE_DUE' },
+          data: { nextDueKm, nextDueDate: null },
+        });
+        const res = await as(owner)
+          .get(`/v1/search?q=${encodeURIComponent(plate)}`)
+          .expect(200);
+        return res.body.items[0].vehicle.status as string;
+      };
+      // The car was read today at 50,000 km; the garage's lead is 500 km.
+      expect(await statusAt(49_990)).toBe('OVERDUE');
+      expect(await statusAt(50_300)).toBe('SOON');
+      expect(await statusAt(60_000)).toBe('OK');
     });
   });
 

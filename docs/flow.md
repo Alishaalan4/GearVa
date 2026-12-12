@@ -184,6 +184,14 @@ One search box accepts a plate or a phone number. Search matches `plateNormalize
 
 API (step 2.3): `GET /v1/search?q=` (2 to 40 characters, `page`, `pageSize`, 60 requests per minute per IP). The text is normalized like a plate and matched as a prefix; when it looks like a phone (only digits, spaces and `+ - ( ) .`, at least 4 digits) its digits without leading zeros are also matched as the end of the owner's phone, so `03 123 456` finds `+9613123456`. One row per car; a matching customer with no car comes back once with `vehicle: null` so staff can add one.
 
+Step 7.12 (user request 2026-12-12, from the user's demo): the search page opens with **every car of the garage** (the box may be empty: `q` is 0 to 40 characters; empty lists all, the most recently seen car first), and the box also matches **a name** anywhere in it (from 2 characters with a letter, any case). Each car carries a **status**, by the reminder rule (`nextServiceStatus`, 9.1, the same as the owner app): the car's estimated km (5.2) against each open service or recommended reminder (a warranty end does not count), with the garage's lead km and days; the car shows the worst one:
+- **Overdue:** the due km is reached or the due date has passed.
+- **Due soon:** within the lead (500 km or 7 days by default, set per garage by Gearva, 9.5).
+- **OK:** a next service exists and is not close.
+- **No services:** no open reminder.
+
+Each row: plate, make, model, year and the customer's name; the last recorded km and the status on the other side. A customer without a car shows the name, the phone and "No car yet". Sample data to try it: `npm run demo:cars -w @gearva/database -- <garage staff email>` adds six cars to that staff member's garage (one of each status, customers without email, phones +961 70 999 00x, notes `GEARVA_DEMO`); `--remove` hides them again as the app deletes a customer.
+
 Garage web (step 2.5): the home page is this search for every role, with results as you type (from 2 characters). A "Customers" page in the header lists all customers (paginated, with a name or phone filter). A result opens the car, or the customer when they have no car yet. "Add customer" carries a phone-looking search text into the form; a phone the garage already has opens that customer's file with a note. The car page shows today's estimated odometer and the service history (newest first).
 
 

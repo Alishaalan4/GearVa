@@ -331,6 +331,13 @@ describe('Tenant isolation (test:tenancy)', () => {
         const res = await asA.get(`/v1/search?q=${encodeURIComponent(q)}`).expect(200);
         expect(res.body.total).toBe(0);
       }
+      // Step 7.12: the empty box (every car) lists only A's customers.
+      const all = await asA.get('/v1/search?pageSize=50').expect(200);
+      expect(all.body.total).toBeGreaterThan(0);
+      const ids = all.body.items.map((r: { customer: { id: string } }) => r.customer.id);
+      expect(ids).not.toContain(b.customerId);
+      const rows = await platform.garageCustomer.findMany({ where: { id: { in: ids } } });
+      expect(new Set(rows.map((r) => r.garageId))).toEqual(new Set([a.garage.garageId]));
       // A finds its own car, so the search itself works.
       const own = await asA.get(`/v1/search?q=${a.plate}`).expect(200);
       expect(own.body.items.map((r: { vehicle: { id: string } }) => r.vehicle.id)).toEqual([

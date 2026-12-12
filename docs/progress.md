@@ -68,7 +68,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.9b Fix: gearva.online/ar showed English and "not found" | Done | 7765a3d |
 | 7 | 7.10 Message on WhatsApp (ready messages) | Done | 7024fd0 |
 | 6 | 6.7 Developer PDF v1.6 (payment methods, store links) | Done | eeef232 |
-| 7 | 7.11 Website price while the API wakes | Written, awaiting push | |
+| 7 | 7.11 Website price while the API wakes | Done | 370c145 |
+| 7 | 7.12 Search lists every car with its status (Overdue, Due soon, OK) | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2716,6 +2717,34 @@ User report: the website (`gearva.online/en`) shows "Ask us for the price" altho
 
 **Verified:** typecheck and lint (garage-web), format.
 
-**Commit:** _(pending)_ "Step 7.11: website price waits for the API to wake"
+**Commit:** `370c145` "Step 7.11: website price waits for the API to wake"
+
+---
+
+## 7.12 Search lists every car with its status (2026-12-12)
+
+**Summary**
+User request: the search page like the user's demo (`Gearva_Demo.html`): every car at once with its km and a status, filtered by plate, phone or name; and sample cars to test reminders. Status rules confirmed by the user: Overdue (due km or date passed), Due soon (within the garage's lead), OK, No services.
+- **API:** `GET /v1/search`: `q` may be empty (every car, most recently seen first); a name matches anywhere (2+ characters with a letter); each car has `status` (`OVERDUE`, `SOON`, `OK`, `NONE`) from `vehicles/car-status.ts`, which uses `nextServiceStatus` (the reminder scan's and owner app's rule) on open service and recommended reminders.
+- **Web:** the home page is the new search (title, subtitle, "New customer", one card with the box and the rows: plate, car and customer, km and a status pill), wider, with pages of 20. `CarStatusPill` is shared for the next steps (customers, reminders).
+- **Sample data:** `npm run demo:cars -w @gearva/database -- <staff email>` adds six cars to that garage (OK, Due soon, Due soon, Overdue, OK, No services); `--remove` hides them (soft delete, reminders cancelled), as the app's roles may not delete visits or reminders.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/contracts/src/customers.ts` | `q` optional, `CarStatus`, `status` on search cars |
+| `apps/api/src/vehicles/car-status.ts` | New: each car's status |
+| `apps/api/src/customers/search.service.ts` | Empty box, name match, statuses |
+| `apps/garage-web/features/search/search-panel.tsx`, `home/home-screen.tsx` | The new search page |
+| `apps/garage-web/features/vehicles/car-status-pill.tsx` | New: the status pill |
+| `apps/garage-web/messages/en.json`, `ar.json` | `search`, `carStatus` |
+| `packages/database/src/scripts/demo-cars.ts`, `package.json` | New: `demo:cars` |
+| `apps/api/test/customers.spec.ts`, `tenancy.spec.ts` | Empty box, name, statuses; the empty box lists only the own garage |
+
+**Doc changes:** flow.md 3.3 (step 7.12: the list, name match, status rules, sample data); README (the `demo:cars` command).
+
+**Verified:** typecheck and lint (contracts, database, api, garage-web), format; `customers.spec.ts` and `tenancy.spec.ts`: 78 passed; `demo:cars` on the local database: the six statuses computed as listed, `--remove`, adding again, and the "already there" guard.
+
+**Commit:** _(pending)_ "Step 7.12: search lists every car with its status"
 
 ---

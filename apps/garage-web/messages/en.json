@@ -209,13 +209,13 @@
     "activated": "{name} can sign in again."
   },
   "search": {
-    "title": "Find a car or customer",
-    "placeholder": "Plate or phone number",
-    "hint": "Type at least 2 characters of a plate or a phone number.",
+    "title": "Search",
+    "subtitle": "Find a car by plate, phone number or name",
+    "placeholder": "Plate, phone or name",
     "empty": "Nothing found. Check the spelling, or add a new customer.",
+    "none": "No cars yet. Add your first customer and their car.",
     "noCar": "No car yet",
-    "addCustomer": "Add customer",
-    "showing": "Showing {shown} of {total}. Type more to narrow it down."
+    "addCustomer": "New customer"
   },
   "customers": {
     "newTitle": "New customer",
@@ -972,5 +972,11 @@
       "THANK_YOU": "Thank you",
       "FREE": "My own message"
     }
+  },
+  "carStatus": {
+    "OVERDUE": "Overdue",
+    "SOON": "Due soon",
+    "OK": "OK",
+    "NONE": "No services"
   }
 }

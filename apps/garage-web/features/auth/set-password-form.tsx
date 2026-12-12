@@ -2,7 +2,8 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PASSWORD_MIN_LENGTH, type StaffProfile, setPasswordSchema } from '@gearva/contracts';
-import { Alert, Button, Field, Input } from '@gearva/ui';
+import { Alert, Button, Field } from '@gearva/ui';
+import { PasswordInput } from '@gearva/ui/password-input';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
@@ -26,6 +27,7 @@ type FormValues = z.infer<typeof formSchema>;
  */
 export function SetPasswordForm({ token }: { token: string | undefined }) {
   const t = useTranslations('setPassword');
+  const tp = useTranslations('password');
   const router = useRouter();
   const queryClient = useQueryClient();
   const form = useForm<FormValues>({
@@ -63,16 +65,18 @@ export function SetPasswordForm({ token }: { token: string | undefined }) {
           hint={t('passwordHint', { min: PASSWORD_MIN_LENGTH })}
           error={errors.password && t('passwordInvalid', { min: PASSWORD_MIN_LENGTH })}
         >
-          <Input
-            type="password"
+          <PasswordInput
+            showLabel={tp('show')}
+            hideLabel={tp('hide')}
             autoComplete="new-password"
             aria-invalid={!!errors.password}
             {...form.register('password')}
           />
         </Field>
         <Field label={t('confirm')} error={errors.confirm && t('confirmMismatch')}>
-          <Input
-            type="password"
+          <PasswordInput
+            showLabel={tp('show')}
+            hideLabel={tp('hide')}
             autoComplete="new-password"
             aria-invalid={!!errors.confirm}
             {...form.register('confirm')}

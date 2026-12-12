@@ -3,6 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ownerLoginSchema } from '@gearva/contracts';
 import { Alert, Button, Card, Field, Input } from '@gearva/ui';
+import { PasswordInput } from '@gearva/ui/password-input';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
@@ -22,6 +23,7 @@ type FormValues = z.infer<typeof formSchema>;
  */
 export function DeleteAccountForm() {
   const t = useTranslations('deleteAccount');
+  const tp = useTranslations('password');
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: { email: '', password: '', sure: false },
@@ -61,8 +63,9 @@ export function DeleteAccountForm() {
               />
             </Field>
             <Field label={t('password')} error={errors.password && t('passwordInvalid')}>
-              <Input
-                type="password"
+              <PasswordInput
+                showLabel={tp('show')}
+                hideLabel={tp('hide')}
                 autoComplete="current-password"
                 aria-invalid={!!errors.password}
                 {...form.register('password')}

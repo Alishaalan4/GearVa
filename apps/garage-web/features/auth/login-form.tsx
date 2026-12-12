@@ -3,6 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type StaffLoginInput, type StaffProfile, staffLoginSchema } from '@gearva/contracts';
 import { Button, Field, Input } from '@gearva/ui';
+import { PasswordInput } from '@gearva/ui/password-input';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
@@ -16,6 +17,7 @@ import { STAFF_QUERY_KEY } from './use-staff';
 /** flow.md 2.2: email + password. A locked garage gets the lock screen (Providers). */
 export function LoginForm() {
   const t = useTranslations('login');
+  const tp = useTranslations('password');
   const router = useRouter();
   const queryClient = useQueryClient();
   const form = useForm<z.input<typeof staffLoginSchema>, unknown, StaffLoginInput>({
@@ -49,8 +51,9 @@ export function LoginForm() {
           />
         </Field>
         <Field label={t('password')} error={errors.password && t('passwordRequired')}>
-          <Input
-            type="password"
+          <PasswordInput
+            showLabel={tp('show')}
+            hideLabel={tp('hide')}
             autoComplete="current-password"
             aria-invalid={!!errors.password}
             {...form.register('password')}

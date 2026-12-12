@@ -72,6 +72,7 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.12 Search lists every car with its status (Overdue, Due soon, OK) | Done | 21382b0 |
 | 7 | 7.13 Customers list with plates and status | Done | 0463acf |
 | 7 | 7.14 Reminders: due soon or overdue, with Write a message | Done | 9f86a11 |
+| 7 | 7.15 Eye button on password boxes | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2795,5 +2796,26 @@ User request: the Reminders page like the user's demo ("I have not seen anything
 **Verified:** typecheck and lint (contracts, api, garage-web), format; `reminder-api`, `reminders`, `notifications` and `tenancy` specs: 86 passed (the scan's own tests unchanged).
 
 **Commit:** 9f86a11 "Step 7.14: reminders list due soon or overdue cars"
+
+---
+
+## 7.15 Eye button on password boxes (2026-12-12)
+
+**Summary**
+User request: an eye on password fields to see what was typed. A shared `PasswordInput` (in `@gearva/ui`, a client component under its own export so the rest of the package stays server-safe) shows an eye button at the end of the box (right in English, left in Arabic) that switches between hidden and shown; it never submits the form and has "Show password" / "Hide password" labels for screen readers. Used on every password box: garage and admin sign-in, staff set-password, owner set-password (website) and delete-account (website).
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/ui/src/password-input.tsx` (new), `packages/ui/package.json` | `PasswordInput`, export `@gearva/ui/password-input` |
+| `apps/garage-web/features/auth/login-form.tsx`, `set-password-form.tsx`, `features/owner/owner-set-password-form.tsx`, `features/website/delete-account-form.tsx` | Use it |
+| `apps/admin/features/auth/login-form.tsx` | Use it |
+| `apps/garage-web/messages/en.json`, `ar.json`, `apps/admin/messages/en.json`, `ar.json` | `password.show`, `password.hide` |
+
+**Doc changes:** none (no flow or data change).
+
+**Verified:** lint and typecheck (ui, garage-web, admin), format. Visual check by the user with `npm run dev`.
+
+**Commit:** _(pending)_ "Step 7.15: eye button to show passwords"
 
 ---

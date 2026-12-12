@@ -628,5 +628,9 @@
     "ruleOptOut": "A customer who turned reminders off gets none.",
     "ruleEstimate": "A car with no history is estimated at {km} km a day.",
     "sharedWhere": "Change these in Settings (super admin)."
+  },
+  "password": {
+    "show": "Show password",
+    "hide": "Hide password"
   }
 }

@@ -6,7 +6,8 @@ import {
   PASSWORD_MIN_LENGTH,
   ownerSetPasswordSchema,
 } from '@gearva/contracts';
-import { Alert, AuthFrame, Button, Field, Input } from '@gearva/ui';
+import { Alert, AuthFrame, Button, Field } from '@gearva/ui';
+import { PasswordInput } from '@gearva/ui/password-input';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
@@ -44,6 +45,7 @@ function OwnerFrame({ title, children }: { title: string; children: ReactNode })
  */
 export function OwnerSetPasswordForm({ token }: { token: string | undefined }) {
   const t = useTranslations('ownerSetPassword');
+  const tp = useTranslations('password');
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: { password: '', confirm: '' },
@@ -94,16 +96,18 @@ export function OwnerSetPasswordForm({ token }: { token: string | undefined }) {
           hint={t('passwordHint', { min: PASSWORD_MIN_LENGTH })}
           error={errors.password && t('passwordInvalid', { min: PASSWORD_MIN_LENGTH })}
         >
-          <Input
-            type="password"
+          <PasswordInput
+            showLabel={tp('show')}
+            hideLabel={tp('hide')}
             autoComplete="new-password"
             aria-invalid={!!errors.password}
             {...form.register('password')}
           />
         </Field>
         <Field label={t('confirm')} error={errors.confirm && t('confirmMismatch')}>
-          <Input
-            type="password"
+          <PasswordInput
+            showLabel={tp('show')}
+            hideLabel={tp('hide')}
             autoComplete="new-password"
             aria-invalid={!!errors.confirm}
             {...form.register('confirm')}

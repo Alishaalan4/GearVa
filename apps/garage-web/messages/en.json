@@ -973,5 +973,9 @@
     "SOON": "Due soon",
     "OK": "OK",
     "NONE": "No services"
+  },
+  "password": {
+    "show": "Show password",
+    "hide": "Hide password"
   }
 }

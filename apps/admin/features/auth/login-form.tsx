@@ -8,6 +8,7 @@ import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { ApiErrorAlert } from '@/components/api-error';
 import { Button, Field, Input } from '@gearva/ui';
+import { PasswordInput } from '@gearva/ui/password-input';
 import { useRouter } from '@/i18n/navigation';
 import { apiPost } from '@/lib/api';
 import { AuthLayout } from './auth-layout';
@@ -16,6 +17,7 @@ import { ADMIN_QUERY_KEY } from './use-admin';
 /** flow.md 2.3: email + password; a code step follows only if the admin turned 2FA on. */
 export function LoginForm() {
   const t = useTranslations('login');
+  const tp = useTranslations('password');
   const router = useRouter();
   const queryClient = useQueryClient();
   const form = useForm<z.input<typeof adminLoginSchema>, unknown, AdminLoginInput>({
@@ -54,8 +56,9 @@ export function LoginForm() {
           />
         </Field>
         <Field label={t('password')} error={errors.password && t('passwordRequired')}>
-          <Input
-            type="password"
+          <PasswordInput
+            showLabel={tp('show')}
+            hideLabel={tp('hide')}
             autoComplete="current-password"
             aria-invalid={!!errors.password}
             {...form.register('password')}

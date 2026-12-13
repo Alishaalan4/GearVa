@@ -73,6 +73,7 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.13 Customers list with plates and status | Done | 0463acf |
 | 7 | 7.14 Reminders: due soon or overdue, with Write a message | Done | 9f86a11 |
 | 7 | 7.15 Eye button on password boxes | Written, awaiting push | |
+| 7 | 7.16 Script to change an owner app login email | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2817,5 +2818,23 @@ User request: an eye on password fields to see what was typed. A shared `Passwor
 **Verified:** lint and typecheck (ui, garage-web, admin), format. Visual check by the user with `npm run dev`.
 
 **Commit:** _(pending)_ "Step 7.15: eye button to show passwords"
+
+---
+
+## 7.16 Change an owner app login email (2026-12-13)
+
+**Summary**
+User request: change the login email of the review owner account (made for Apple, also used for Google Play) "from the db". The email is fixed once the password is set, by design, so neither the garage app nor admin can change it; instead of a hand-written SQL change, a script does it safely: `npm run owner:email -w @gearva/database -- <current> <new>` shows the owner, the garage contact emails and sessions it would touch and changes nothing; with `--yes`, in one transaction: the new login email (password kept, unused invite or reset link cancelled), the garages' contact emails that were the old one, every session revoked, an `owner.email_changed` audit row (actor SYSTEM). It refuses an unknown current email, a new email already used by another account, an invalid or identical email. It runs with `PLATFORM_DATABASE_URL`; for the live database the value from gearva-api's Environment works from a computer (Render's internal host `dpg-…-a` is turned into the external Frankfurt host, with SSL).
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/database/src/scripts/owner-email.ts` (new), `packages/database/package.json` | `owner:email` |
+
+**Doc changes:** README (the command); flow.md 11.8 (the login email is changed only this way).
+
+**Verified:** lint and typecheck (database), format; on the local database: the dry run, a real change (1 garage contact email followed, audit row written), the "no owner app account" error for the old email afterwards, and the change back.
+
+**Commit:** _(pending)_ "Step 7.16: script to change an owner app login email"
 
 ---

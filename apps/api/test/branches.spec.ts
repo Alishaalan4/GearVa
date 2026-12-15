@@ -284,20 +284,196 @@ describe('Branches: each branch sees its own customers (flow.md 1.1)', () => {
     expect(rows.every((r) => r.branchId === secondId)).toBe(true);
   });
 
-  it('a phone the garage has at another branch is linked, not duplicated', async () => {
-    const p = await person(owner, 'Moves Around');
-    await as(secondManager).get(`/v1/customers/${p.customerId}`).expect(404);
-    const again = await as(secondManager)
-      .post('/v1/customers', { name: 'Other Name', phone: p.phone })
-      .expect(200);
-    expect(again.body).toMatchObject({ id: p.customerId, created: false, name: 'Moves Around' });
-    await as(secondManager).get(`/v1/customers/${p.customerId}`).expect(200);
-    await as(mainReception).get(`/v1/customers/${p.customerId}`).expect(200);
-    expect(
-      await platform.garageCustomer.count({
-        where: { garageId: g.garageId, owner: { phone: p.phone } },
-      }),
-    ).toBe(1);
+  describe('a phone another branch already has (step 7.18)', () => {
+    let p: Person;
+
+    beforeAll(async () => {
+      p = await person(owner, 'Main Name', { email: 'main@test.local', notes: 'main secret' });
+      await as(owner).patch(`/v1/vehicles/${p.carId}`, { notes: 'main car secret' }).expect(200);
+    });
+
+    it('gives the branch its own clean file and tells it nothing about the other one', async () => {
+      await as(secondManager).get(`/v1/customers/${p.customerId}`).expect(404);
+      const added = await as(secondManager)
+        .post('/v1/customers', { name: 'Second Name', phone: p.phone, notes: 'second note' })
+        .expect(201);
+      expect(added.body).toMatchObject({
+        id: p.customerId,
+        created: true,
+        name: 'Second Name',
+        email: null,
+        notes: 'second note',
+        vehicles: [],
+      });
+      const seen = [
+        await as(secondManager).get(`/v1/customers/${p.customerId}`).expect(200),
+        await as(secondManager).get('/v1/customers?pageSize=50').expect(200),
+        await as(secondManager)
+          .get(`/v1/search?q=${encodeURIComponent(p.phone)}`)
+          .expect(200),
+        await as(secondManager).get(`/v1/customers/${p.customerId}/whatsapp`).expect(200),
+        await as(secondManager).get('/v1/notifications?pageSize=50').expect(200),
+      ];
+      for (const res of seen) {
+        const text = JSON.stringify(res.body);
+        for (const secret of ['Main Name', 'main@test.local', 'main secret', p.plate]) {
+          expect(text).not.toContain(secret);
+        }
+      }
+      // Still one person in the garage, so one app account.
+      expect(
+        await platform.garageCustomer.count({
+          where: { garageId: g.garageId, owner: { phone: p.phone } },
+        }),
+      ).toBe(1);
+    });
+
+    it('adding them again opens the branch’s own file', async () => {
+      const again = await as(secondManager)
+        .post('/v1/customers', { name: 'Third Name', phone: p.phone })
+        .expect(200);
+      expect(again.body).toMatchObject({ created: false, name: 'Second Name' });
+    });
+
+    it('finds them by its own name or phone, never by the other branch’s name or plate', async () => {
+      const list = async (cookie: string, q: string) =>
+        names(
+          (
+            await as(cookie)
+              .get(`/v1/customers?q=${encodeURIComponent(q)}`)
+              .expect(200)
+          ).body,
+        );
+      const search = async (cookie: string, q: string) =>
+        names(
+          (
+            await as(cookie)
+              .get(`/v1/search?q=${encodeURIComponent(q)}`)
+              .expect(200)
+          ).body,
+        );
+      for (const find of [list, search]) {
+        expect(await find(secondManager, 'Second Name')).toEqual(['Second Name']);
+        expect(await find(secondManager, p.phone)).toEqual(['Second Name']);
+        expect(await find(secondManager, 'Main Name')).toEqual([]);
+        expect(await find(secondManager, p.plate)).toEqual([]);
+        expect(await find(mainReception, 'Second Name')).toEqual([]);
+        expect(await find(mainReception, 'Main Name')).toEqual(['Main Name']);
+        expect(await find(owner, 'Main Name')).toEqual(['Main Name']);
+      }
+    });
+
+    it('a change in one branch never reaches the other', async () => {
+      await as(secondManager)
+        .patch(`/v1/customers/${p.customerId}`, {
+          name: 'Second Edited',
+          email: 'second@test.local',
+          notes: null,
+        })
+        .expect(200);
+      const main = await as(mainReception).get(`/v1/customers/${p.customerId}`).expect(200);
+      expect(main.body).toMatchObject({
+        name: 'Main Name',
+        email: 'main@test.local',
+        notes: 'main secret',
+      });
+      await as(mainReception)
+        .patch(`/v1/customers/${p.customerId}`, { notes: 'main edited' })
+        .expect(200);
+      const second = await as(secondManager).get(`/v1/customers/${p.customerId}`).expect(200);
+      expect(second.body).toMatchObject({
+        name: 'Second Edited',
+        email: 'second@test.local',
+        notes: null,
+      });
+    });
+
+    it('the car stays hidden until the branch adds its plate; then it is the same car', async () => {
+      await as(secondManager).get(`/v1/vehicles/${p.carId}`).expect(404);
+      await as(secondManager)
+        .post('/v1/visits', { vehicleId: p.carId, odometer: 50_400 })
+        .expect(404);
+      const car = await as(secondManager)
+        .post(`/v1/customers/${p.customerId}/vehicles`, {
+          plate: p.plate,
+          make: 'Kia',
+          model: 'Rio',
+          distanceUnit: 'KM',
+          odometer: 50_000,
+          notes: 'second car note',
+        })
+        .expect(201);
+      expect(car.body).toMatchObject({
+        id: p.carId,
+        notes: 'second car note',
+        customer: { name: 'Second Edited' },
+      });
+      await as(secondManager)
+        .patch(`/v1/vehicles/${p.carId}`, { notes: 'second car edited' })
+        .expect(200);
+      const main = await as(mainReception).get(`/v1/vehicles/${p.carId}`).expect(200);
+      expect(main.body).toMatchObject({
+        notes: 'main car secret',
+        customer: { name: 'Main Name' },
+      });
+      expect(await platform.vehicle.count({ where: { garageCustomerId: p.customerId } })).toBe(1);
+    });
+
+    it('its visits, invoices, debts and reminders carry the branch’s own name and email', async () => {
+      const visit = await overdueVisit(secondManager, p, 7000);
+      expect(visit.customer.name).toBe('Second Edited');
+      const invoice = await platform.invoice.findUniqueOrThrow({ where: { id: visit.invoice.id } });
+      expect(invoice.customerSnapshot).toMatchObject({ name: 'Second Edited' });
+      for (const url of [
+        '/v1/invoices',
+        '/v1/debts',
+        '/v1/reminders/attention',
+        '/v1/revenue?period=DAY',
+      ]) {
+        const text = JSON.stringify((await as(secondManager).get(url).expect(200)).body);
+        expect(text).toContain('Second Edited');
+        expect(text).not.toContain('Main Name');
+      }
+      const ready = await platform.notification.findFirstOrThrow({
+        where: { refId: visit.id, type: 'CAR_READY' },
+      });
+      expect(ready.payload).toMatchObject({ name: 'Second Edited' });
+      // Main did nothing for this car, so nothing shows there.
+      const history = await as(mainReception).get(`/v1/vehicles/${p.carId}/history`).expect(200);
+      expect(history.body.total).toBe(0);
+    });
+
+    it('the owner sees one customer, with the car and every branch’s visits', async () => {
+      const res = await as(owner).get(`/v1/customers/${p.customerId}`).expect(200);
+      expect(res.body).toMatchObject({ name: 'Main Name', email: 'main@test.local' });
+      expect(res.body.vehicles).toHaveLength(1);
+      const history = await as(owner).get(`/v1/vehicles/${p.carId}/history`).expect(200);
+      expect(history.body.total).toBe(1);
+    });
+
+    it('"no reminders" is the person’s wish: it holds for every branch', async () => {
+      await as(secondManager)
+        .patch(`/v1/customers/${p.customerId}`, { remindersOptOut: true })
+        .expect(200);
+      const main = await as(mainReception).get(`/v1/customers/${p.customerId}`).expect(200);
+      expect(main.body.remindersOptOut).toBe(true);
+    });
+  });
+
+  it('a new car of a shared customer shows only at the branch that added it', async () => {
+    const car = await as(secondManager)
+      .post(`/v1/customers/${shared.customerId}/vehicles`, {
+        plate: `N ${randomUUID().slice(0, 6)}`,
+        make: 'Kia',
+        model: 'Ceed',
+        distanceUnit: 'KM',
+        odometer: 10,
+      })
+      .expect(201);
+    await as(mainReception).get(`/v1/vehicles/${car.body.id}`).expect(404);
+    const file = await as(mainReception).get(`/v1/customers/${shared.customerId}`).expect(200);
+    expect(file.body.vehicles.map((v: { id: string }) => v.id)).toEqual([shared.carId]);
+    await as(owner).get(`/v1/vehicles/${car.body.id}`).expect(200);
   });
 
   it('a plate of another branch is refused without saying whose it is', async () => {

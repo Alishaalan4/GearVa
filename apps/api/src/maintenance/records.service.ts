@@ -26,7 +26,7 @@ import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { AppException } from '../common/errors/app-exception';
 import { paginated, toSkipTake } from '../common/pagination';
-import { customerInBranch } from '../customers/branch-scope';
+import { carInBranch } from '../customers/branch-scope';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
 import { SuggestionsService } from '../suggestions/suggestions.service';
 import { ServiceTypesService, toServiceTypeItem } from './service-types.service';
@@ -280,7 +280,7 @@ export class RecordsService {
     const branchId = this.context.actor?.branchId;
     return this.db.run(async (tx) => {
       const vehicle = await tx.vehicle.findFirst({
-        where: { id: vehicleId, garageId, deletedAt: null, customer: customerInBranch(branchId) },
+        where: { id: vehicleId, garageId, deletedAt: null, ...carInBranch(branchId) },
       });
       if (!vehicle) throw vehicleNotFound();
       const { effective } = await this.types.resolve(tx, garageId, serviceTypeId);
@@ -343,7 +343,7 @@ export class RecordsService {
     const branchId = this.context.actor?.branchId;
     const [rows, total] = await this.db.run(async (tx) => {
       const vehicle = await tx.vehicle.findFirst({
-        where: { id: vehicleId, garageId, deletedAt: null, customer: customerInBranch(branchId) },
+        where: { id: vehicleId, garageId, deletedAt: null, ...carInBranch(branchId) },
         select: { id: true },
       });
       if (!vehicle) throw vehicleNotFound();

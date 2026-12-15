@@ -1,23 +1,75 @@
-import type { Prisma, TenantTx } from '@gearva/database';
+import type {
+  CustomerBranch,
+  GarageCustomer,
+  Prisma,
+  TenantTx,
+  Vehicle,
+  VehicleBranch,
+} from '@gearva/database';
 
 /**
- * Step 7.17 (flow.md 1.1): a customer belongs to the branches where they were added or
- * visited (`customer_branches`). Staff of one branch see only its customers and their
- * cars; `branchId` is the acting person's branch, null for the garage owner, managers of
- * all branches, "view as" and system jobs, who see every customer.
+ * Who sees which customer, with which details (flow.md 1.1, steps 7.17 and 7.18).
+ *
+ * A customer belongs to the branches where they were added or visited
+ * (`customer_branches`), and a car to the branches where it was added or visited
+ * (`vehicle_branches`). Staff of one branch see only those. `branchId` is the acting
+ * person's branch, null for the garage owner, managers of all branches, "view as" and
+ * system jobs, who see everything.
+ *
+ * Each has one home branch, whose name, email and notes are the garage's own row. Any
+ * other branch has its own file on the link, so no branch reads or changes another's.
  */
-export function customerInBranch(
-  branchId: string | null | undefined,
-): Prisma.GarageCustomerWhereInput {
+type BranchId = string | null | undefined;
+
+export function customerInBranch(branchId: BranchId): Prisma.GarageCustomerWhereInput {
   return branchId ? { branches: { some: { branchId } } } : {};
 }
 
-/** Adds the customer to a branch; already there changes nothing. */
-export async function linkToBranch(
+export function carInBranch(branchId: BranchId): Prisma.VehicleWhereInput {
+  return branchId ? { branches: { some: { branchId } } } : {};
+}
+
+/** The customer with the name, email and notes of this branch's file. */
+export function customerAt<T extends GarageCustomer & { branches: CustomerBranch[] }>(
+  customer: T,
+  branchId: BranchId,
+): T {
+  const file = customer.branches.find((b) => b.branchId === branchId);
+  if (!file || file.isHome) return customer;
+  return { ...customer, name: file.name ?? '', email: file.email, notes: file.notes };
+}
+
+/** The car with this branch's notes. Everything else about a car is a fact, and shared. */
+export function carAt<T extends Vehicle & { branches: VehicleBranch[] }>(
+  car: T,
+  branchId: BranchId,
+): T {
+  const file = car.branches.find((b) => b.branchId === branchId);
+  return !file || file.isHome ? car : { ...car, notes: file.notes };
+}
+
+/** Adds the customer to a branch with that branch's file; already there changes nothing. */
+export async function linkCustomer(
   tx: TenantTx,
-  link: { garageId: string; garageCustomerId: string; branchId: string },
+  link: { garageId: string; garageCustomerId: string; branchId: string } & (
+    { isHome: true } | { isHome: false; name: string; email?: string | null; notes?: string | null }
+  ),
 ): Promise<void> {
   await tx.customerBranch.createMany({ data: [link], skipDuplicates: true });
+}
+
+/** Adds the car to a branch; already there changes nothing. */
+export async function linkCar(
+  tx: TenantTx,
+  link: {
+    garageId: string;
+    vehicleId: string;
+    branchId: string;
+    isHome: boolean;
+    notes?: string | null;
+  },
+): Promise<void> {
+  await tx.vehicleBranch.createMany({ data: [link], skipDuplicates: true });
 }
 
 /**
@@ -28,7 +80,7 @@ export async function messageBranch(
   tx: TenantTx,
   garageId: string,
   garageCustomerId: string,
-  actorBranchId: string | null | undefined,
+  actorBranchId: BranchId,
 ): Promise<string | null> {
   if (actorBranchId) return actorBranchId;
   const branches = await tx.customerBranch.findMany({

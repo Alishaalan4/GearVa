@@ -74,7 +74,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.14 Reminders: due soon or overdue, with Write a message | Done | 9f86a11 |
 | 7 | 7.15 Eye button on password boxes | Done | e283610 |
 | 7 | 7.16 Script to change an owner app login email | Done | 6a911fa |
-| 7 | 7.17 Branches: staff of a branch see only its customers | Written, awaiting push | |
+| 7 | 7.17 Branches: staff of a branch see only its customers | Done | 4def9d6 |
+| 7 | 7.18 Branches: a separate customer file per branch | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2862,6 +2863,30 @@ Bug reported by the user: a manager of branch 2 saw the main branch's customers.
 
 **Verified:** all API tests (394) and database tests (31) pass; lint, typecheck, format. The migration was run on a copy of the local database (7 customers, all linked) and of the test database with two-branch garages (175 customers, all linked, every visited branch present). The screens are to be checked by the user.
 
-**Commit:** _(pending)_ "Step 7.17: each branch sees only its own customers"
+**Commit:** 4def9d6 "Step 7.17: each branch sees only its own customers"
+
+---
+
+## 7.18 Branches: a separate customer file per branch (2026-12-15)
+
+**Summary**
+User report after 7.17: adding a phone in branch 2 that main already had opened main's file, with its name, email, notes and car. User decision: no branch sees another's data, so each has its own file of the same person (flow.md 1.1).
+- **Database:** `customer_branches` gains `isHome`, `name`, `email`, `notes`; new `vehicle_branches`. The migration sets the home branch (who added the customer first, else main) and the branches of each car (visits, who added it). A branch that already had another's customer keeps the name, without the email and notes, and sees only cars that visited or were added there.
+- **API:** `branch-scope.ts` gives every screen the branch's own name, email and notes: lists, search, customer, car, visit, invoice, debts, revenue, reminders, WhatsApp, message log. A phone known at another branch answers 201 with a clean file. Adding the plate of that customer's car at another branch shows the same car (one row, its real last km). `owner:email` also changes the branch files' email.
+- One person stays one customer and one app account.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/database/prisma/migrations/20261215210000_branch_files`, `schema.prisma`, `src/tenant-tables.ts`, `src/scripts/demo-cars.ts`, `owner-email.ts` | The columns, the table, the fill-in |
+| `apps/api/src/customers/*`, `vehicles/vehicles.service.ts`, `visits/visits.service.ts`, `maintenance/records.service.ts`, `invoices/*`, `reminders/reminders.service.ts`, `notifications/notification-log.service.ts` | The branch's own file |
+| `apps/garage-web/messages/en.json`, `ar.json` | The text of `VEHICLE_PLATE_OTHER_BRANCH` |
+| `apps/api/test/branches.spec.ts` | 8 more tests (22) |
+
+**Doc changes:** flow.md 1.1, 4 (visit branch); database.md 2, 4.3, 7.
+
+**Verified:** all API tests (402) and database tests (31) pass; lint, typecheck, format. The migration was run on a copy of the test database taken back to its 7.17 state (183 customers, 155 cars: one home each, every car at the right branches, no schema difference). The screens are to be checked by the user.
+
+**Commit:** _(pending)_ "Step 7.18: separate customer file for each branch"
 
 ---

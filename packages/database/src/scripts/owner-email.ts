@@ -83,6 +83,14 @@ async function main(): Promise<void> {
         where: { id: { in: contacts.map((c) => c.id) } },
         data: { email: to },
       });
+      // A branch's own file of the same person (step 7.18).
+      await tx.customerBranch.updateMany({
+        where: {
+          customer: { ownerId: owner.id },
+          email: { equals: from, mode: 'insensitive' },
+        },
+        data: { email: to },
+      });
       await tx.session.updateMany({
         where: { subjectType: 'OWNER', subjectId: owner.id, revokedAt: null },
         data: { revokedAt: now },

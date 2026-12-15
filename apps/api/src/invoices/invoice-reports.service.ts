@@ -15,6 +15,7 @@ import { Prisma } from '@gearva/database';
 import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { paginated, toSkipTake } from '../common/pagination';
+import { customerAt } from '../customers/branch-scope';
 import { toCustomerSummary } from '../customers/mappers';
 import { toInvoiceSummary } from './invoices.service';
 
@@ -37,14 +38,14 @@ export class InvoiceReportsService {
       const total = await tx.invoice.count({ where });
       const invoices = await tx.invoice.findMany({
         where,
-        include: { customer: true, vehicle: true },
+        include: { customer: { include: { branches: true } }, vehicle: true },
         orderBy: { issuedAt: 'desc' },
         ...toSkipTake(query),
       });
       const items = invoices.map((i) => ({
         ...toInvoiceSummary(i),
         issuedAt: i.issuedAt.toISOString(),
-        customerName: i.customer.name,
+        customerName: customerAt(i.customer, this.context.actor?.branchId).name,
         plate: i.vehicle.plate,
       }));
       return paginated(items, total, query);
@@ -73,7 +74,7 @@ export class InvoiceReportsService {
       const ids = groups.map((g) => g.garageCustomerId);
       const customers = await tx.garageCustomer.findMany({
         where: { id: { in: ids }, garageId: this.db.garageId },
-        include: { owner: true },
+        include: { owner: true, branches: true },
       });
       const invoices = await tx.invoice.findMany({
         where: { ...where, garageCustomerId: { in: ids } },
@@ -85,7 +86,7 @@ export class InvoiceReportsService {
         if (!customer) return [];
         return [
           {
-            customer: toCustomerSummary(customer),
+            customer: toCustomerSummary(customerAt(customer, this.context.actor?.branchId)),
             remainingCents: group._sum.remainingCents ?? 0,
             invoices: invoices
               .filter((i) => i.garageCustomerId === group.garageCustomerId)
@@ -108,7 +109,8 @@ export class InvoiceReportsService {
    * Queries run one after the other on the one transaction (TenantDb.run).
    */
   async revenue(query: RevenueQuery): Promise<RevenueReport> {
-    const branchId = this.context.actor?.branchId ?? query.branchId ?? null;
+    const own = this.context.actor?.branchId ?? null;
+    const branchId = own ?? query.branchId ?? null;
     const garageId = this.db.garageId;
     return this.db.run(async (tx) => {
       const garage = await tx.garage.findUniqueOrThrow({
@@ -160,12 +162,15 @@ export class InvoiceReportsService {
       const customers = await tx.$queryRaw<
         { id: string; name: string; phone: string; total: bigint; n: bigint }[]
       >`
-        SELECT gc."id", gc."name", o."phone", sum(i."total_cents") AS total, count(*) AS n
+        SELECT gc."id", COALESCE(cb."name", gc."name") AS name, o."phone",
+          sum(i."total_cents") AS total, count(*) AS n
         FROM "invoices" i
         JOIN "garage_customers" gc ON gc."id" = i."garage_customer_id"
         JOIN "owners" o ON o."id" = gc."owner_id"
+        LEFT JOIN "customer_branches" cb
+          ON cb."garage_customer_id" = gc."id" AND cb."branch_id" = ${own}::uuid
         WHERE ${invoicesInPeriod}
-        GROUP BY gc."id", gc."name", o."phone"
+        GROUP BY gc."id", gc."name", cb."name", o."phone"
         ORDER BY total DESC, gc."id"
         LIMIT 5`;
 

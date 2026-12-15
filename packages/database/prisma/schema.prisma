@@ -291,6 +291,7 @@ model Garage {
   notifications          Notification[]
   customers              GarageCustomer[]
   customerBranches       CustomerBranch[]
+  vehicleBranches        VehicleBranch[]
   vehicles               Vehicle[]
   serviceTypes           ServiceType[]
   suggestions            Suggestion[]
@@ -363,6 +364,7 @@ model Branch {
   invoiceCounters InvoiceCounter[]
   invoices        Invoice[]
   customers       CustomerBranch[]
+  vehicles        VehicleBranch[]
   notifications   Notification[]
 
   @@unique([garageId, code])
@@ -453,6 +455,12 @@ model CustomerBranch {
   garageCustomerId String   @map("garage_customer_id") @db.Uuid
   branchId         String   @map("branch_id") @db.Uuid
   garageId         String   @map("garage_id") @db.Uuid
+  // the home branch uses the name, email and notes of garage_customers; any other branch
+  // has its own file here (step 7.18). One home per customer (partial unique index, SQL).
+  isHome           Boolean  @default(false) @map("is_home")
+  name             String?
+  email            String?
+  notes            String?
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   garage   Garage         @relation(fields: [garageId], references: [id])
@@ -495,11 +503,31 @@ model Vehicle {
   serviceRecords ServiceRecord[]
   reminders      Reminder[]
   invoices       Invoice[]
+  branches       VehicleBranch[]
 
   @@unique([garageId, id])
   @@index([garageId, garageCustomerId])
   @@index([ownerId])
   @@map("vehicles")
+}
+
+// The branches that see a car (step 7.18, flow.md 1.1): where it was added and where it
+// visited. The home branch uses vehicles.notes; any other has its own notes here.
+model VehicleBranch {
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  branchId  String   @map("branch_id") @db.Uuid
+  garageId  String   @map("garage_id") @db.Uuid
+  isHome    Boolean  @default(false) @map("is_home")
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  garage  Garage  @relation(fields: [garageId], references: [id])
+  vehicle Vehicle @relation(fields: [garageId, vehicleId], references: [garageId, id])
+  branch  Branch  @relation(fields: [garageId, branchId], references: [garageId, id])
+
+  @@id([vehicleId, branchId])
+  @@index([branchId])
+  @@map("vehicle_branches")
 }
 
 // ---------------------------------------------------------------------------

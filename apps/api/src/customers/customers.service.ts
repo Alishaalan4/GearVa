@@ -22,7 +22,13 @@ import { ENV, type Env } from '../config/env';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
 import { carStatuses, worstStatus } from '../vehicles/car-status';
-import { customerInBranch, linkToBranch, messageBranch } from './branch-scope';
+import {
+  carInBranch,
+  customerAt,
+  customerInBranch,
+  linkCustomer,
+  messageBranch,
+} from './branch-scope';
 import { toCustomerSummary, toVehicleItem } from './mappers';
 
 export function customerNotFound(): AppException {
@@ -65,7 +71,9 @@ export class CustomersService {
 
   /**
    * flow.md 3.1: find or create the owner by phone, then link them to this garage. A
-   * phone this garage already has returns the existing customer (`created: false`).
+   * phone this garage already has returns the existing customer (`created: false`). One
+   * known only at another branch becomes new here, with this branch's own file, and says
+   * nothing about the other branch (step 7.18, flow.md 1.1).
    */
   async create(input: CreateCustomerInput): Promise<CreateCustomerResponse> {
     let outcome: { customerId: string; created: boolean; invite: Notification | null };
@@ -100,17 +108,29 @@ export class CustomersService {
     const q = query.q?.trim() ?? '';
     const digits = q.replace(/\D/g, '').replace(/^0+/, '');
     const plate = normalizePlate(q);
+    const branchId = this.ownBranchId;
+    const named: Prisma.StringFilter = { contains: q, mode: 'insensitive' };
     const filter: Prisma.GarageCustomerWhereInput = q
       ? {
           OR: [
-            { name: { contains: q, mode: 'insensitive' } },
+            // the name in this branch's file, never the one another branch gave them
+            ...(branchId
+              ? [
+                  { branches: { some: { branchId, name: named } } },
+                  { name: named, branches: { some: { branchId, isHome: true } } },
+                ]
+              : [{ name: named }]),
             ...(digits.length >= 4 ? [{ owner: { phone: { endsWith: digits } } }] : []),
             // step 7.13: a plate, by its beginning, as the search page
             ...(plate.length >= 2
               ? [
                   {
                     vehicles: {
-                      some: { deletedAt: null, plateNormalized: { startsWith: plate } },
+                      some: {
+                        deletedAt: null,
+                        plateNormalized: { startsWith: plate },
+                        ...carInBranch(branchId),
+                      },
                     },
                   },
                 ]
@@ -118,7 +138,6 @@ export class CustomersService {
           ],
         }
       : {};
-    const branchId = this.ownBranchId;
     const where: Prisma.GarageCustomerWhereInput = {
       garageId,
       deletedAt: null,
@@ -131,7 +150,11 @@ export class CustomersService {
         where,
         include: {
           owner: true,
-          vehicles: { where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+          branches: true,
+          vehicles: {
+            where: { deletedAt: null, ...carInBranch(branchId) },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...toSkipTake(query),
@@ -145,7 +168,7 @@ export class CustomersService {
       ] as const;
     });
     const items = rows.map((c): CustomerListItem => ({
-      ...toCustomerSummary(c),
+      ...toCustomerSummary(customerAt(c, branchId)),
       vehicleCount: c.vehicles.length,
       createdAt: c.createdAt.toISOString(),
       plates: c.vehicles.map((v) => v.plate),
@@ -175,14 +198,23 @@ export class CustomersService {
           deletedAt: null,
           ...customerInBranch(this.ownBranchId),
         },
+        include: { branches: true },
       });
       if (!current) throw customerNotFound();
+      const details = { name: input.name, notes: input.notes, email: input.email };
+      const link = current.branches.find((b) => b.branchId === this.ownBranchId);
+      const ownFile = link !== undefined && !link.isHome;
+      if (ownFile && Object.values(details).some((v) => v !== undefined)) {
+        await tx.customerBranch.updateMany({
+          where: { garageId, garageCustomerId: current.id, branchId: link.branchId },
+          data: details,
+        });
+      }
+      // What the customer asked for (no reminders, no offers) holds for the whole garage.
       await tx.garageCustomer.update({
         where: { id: current.id },
         data: {
-          name: input.name,
-          notes: input.notes,
-          email: input.email,
+          ...(ownFile ? {} : details),
           remindersOptOut: input.remindersOptOut,
           marketingOptOut: input.marketingOptOut,
         },
@@ -200,16 +232,17 @@ export class CustomersService {
   async inviteToApp(customerId: string): Promise<CustomerDetail> {
     const garageId = this.db.garageId;
     const invite = await this.db.run(async (tx) => {
-      const customer = await tx.garageCustomer.findFirst({
+      const found = await tx.garageCustomer.findFirst({
         where: {
           id: customerId,
           garageId,
           deletedAt: null,
           ...customerInBranch(this.ownBranchId),
         },
-        include: { owner: true, garage: { select: { name: true } } },
+        include: { owner: true, branches: true, garage: { select: { name: true } } },
       });
-      if (!customer) throw customerNotFound();
+      if (!found) throw customerNotFound();
+      const customer = customerAt(found, this.ownBranchId);
       if (customer.owner.passwordHash) throw appAlreadyActive();
       const email = customer.email?.trim().toLowerCase();
       if (!email) {
@@ -290,17 +323,29 @@ export class CustomersService {
 
     const existing = await tx.garageCustomer.findUnique({
       where: { garageId_ownerId: { garageId, ownerId } },
+      include: { branches: true },
     });
     if (existing) {
       // A customer removed earlier comes back with the garage's history intact.
       if (existing.deletedAt) {
         await tx.garageCustomer.update({ where: { id: existing.id }, data: { deletedAt: null } });
       }
-      // Known from another branch: now a customer of this one too, never a duplicate.
-      if (chosen) {
-        await linkToBranch(tx, { garageId, garageCustomerId: existing.id, branchId: chosen });
+      // Known from another branch: one person, with this branch's own file.
+      const isNewHere = chosen !== null && !existing.branches.some((b) => b.branchId === chosen);
+      if (isNewHere) {
+        await linkCustomer(tx, {
+          garageId,
+          garageCustomerId: existing.id,
+          branchId: chosen,
+          isHome: false,
+          name: input.name,
+          email: input.email ?? null,
+          notes: input.notes ?? null,
+        });
       }
-      return { customerId: existing.id, created: false, invite: null };
+      // Branch staff are not told that another branch knows them.
+      const created = isNewHere && this.ownBranchId !== null;
+      return { customerId: existing.id, created, invite: null };
     }
 
     const customer = await tx.garageCustomer.create({
@@ -314,7 +359,7 @@ export class CustomersService {
     });
     const branchId =
       chosen ?? (await tx.branch.findFirstOrThrow({ where: { garageId, isMain: true } })).id;
-    await linkToBranch(tx, { garageId, garageCustomerId: customer.id, branchId });
+    await linkCustomer(tx, { garageId, garageCustomerId: customer.id, branchId, isHome: true });
     // flow.md 3.1 step 5: invite the customer to the owner app. Staff do not enter an
     // email, so it waits for WhatsApp: the row is stored and logged as SKIPPED.
     const { notification } = await this.notifications.record(tx, {
@@ -363,21 +408,30 @@ export class CustomersService {
 
   private async load(customerId: string): Promise<CustomerDetail> {
     const garageId = this.db.garageId;
-    const customer = await this.db.run((tx) =>
+    const branchId = this.ownBranchId;
+    const found = await this.db.run((tx) =>
       tx.garageCustomer.findFirst({
         where: {
           id: customerId,
           garageId,
           deletedAt: null,
-          ...customerInBranch(this.ownBranchId),
+          ...customerInBranch(branchId),
         },
         include: {
           owner: true,
-          vehicles: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
+          branches: true,
+          vehicles: {
+            where: { deletedAt: null, ...carInBranch(branchId) },
+            orderBy: { createdAt: 'asc' },
+          },
         },
       }),
     );
-    if (!customer) throw customerNotFound();
+    if (!found) throw customerNotFound();
+    const customer = customerAt(found, branchId);
+    // Since when this branch knows them.
+    const link = branchId ? found.branches.find((b) => b.branchId === branchId) : undefined;
+    const since = link && !link.isHome ? link.createdAt : found.createdAt;
     // Whether the person uses the app, never their login email: another garage may have
     // sent the invite that set it (database.md 4.3: one garage never sees another's data).
     const appStatus: OwnerAppStatus = customer.owner.passwordHash
@@ -391,7 +445,7 @@ export class CustomersService {
       email: customer.email,
       remindersOptOut: customer.remindersOptOut,
       marketingOptOut: customer.marketingOptOut,
-      createdAt: customer.createdAt.toISOString(),
+      createdAt: since.toISOString(),
       vehicles: customer.vehicles.map(toVehicleItem),
       appStatus,
       inviteSentAt: customer.inviteSentAt?.toISOString() ?? null,

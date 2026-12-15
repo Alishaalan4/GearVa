@@ -17,7 +17,7 @@ import {
   whatsappMessageText,
 } from '../notifications/templates/whatsapp-messages';
 import { localeOf } from '../reminders/reminders.service';
-import { customerInBranch, messageBranch } from './branch-scope';
+import { customerAt, customerInBranch, messageBranch } from './branch-scope';
 import { customerNotFound } from './customers.service';
 
 /** How each ready message is filed in the notification log. */
@@ -111,11 +111,12 @@ export class WhatsappService {
     const garageId = this.db.garageId;
     // Staff of one branch: its customers, its visits and what they owe there (flow.md 1.1).
     const branchId = this.context.actor?.branchId;
-    const customer = await tx.garageCustomer.findFirst({
+    const found = await tx.garageCustomer.findFirst({
       where: { id: customerId, garageId, deletedAt: null, ...customerInBranch(branchId) },
-      include: { owner: true, garage: { select: { name: true } } },
+      include: { owner: true, branches: true, garage: { select: { name: true } } },
     });
-    if (!customer) throw customerNotFound();
+    if (!found) throw customerNotFound();
+    const customer = customerAt(found, branchId);
 
     let car: WhatsappMessageData['car'] = null;
     let invoice: WhatsappMessageData['invoice'] = null;
@@ -133,14 +134,14 @@ export class WhatsappService {
       if (!visit) throw visitNotFound();
       visitBranchId = visit.branchId;
       car = { vehicle: `${visit.vehicle.make} ${visit.vehicle.model}`, plate: visit.vehicle.plate };
-      const found = await tx.invoice.findFirst({
+      const issued = await tx.invoice.findFirst({
         where: { garageId, visitId: visit.id, status: { not: 'CANCELLED' } },
       });
-      if (found) {
+      if (issued) {
         invoice = {
-          number: found.number,
-          totalCents: found.totalCents,
-          remainingCents: found.remainingCents,
+          number: issued.number,
+          totalCents: issued.totalCents,
+          remainingCents: issued.remainingCents,
         };
       }
     }

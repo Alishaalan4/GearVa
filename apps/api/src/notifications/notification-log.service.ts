@@ -3,6 +3,7 @@ import type { NotificationLogItem, NotificationLogQuery, Paginated } from '@gear
 import type { Prisma } from '@gearva/database';
 import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
+import { customerAt } from '../customers/branch-scope';
 import { paginated, toSkipTake } from '../common/pagination';
 
 /**
@@ -50,11 +51,11 @@ export class NotificationLogService {
       const ownerIds = [...new Set(rows.flatMap((r) => (r.ownerId ? [r.ownerId] : [])))];
       const customers = await tx.garageCustomer.findMany({
         where: { garageId, ownerId: { in: ownerIds } },
-        select: { id: true, name: true, ownerId: true },
+        include: { branches: true },
       });
       return { rows, total, customers };
     });
-    const byOwner = new Map(customers.map((c) => [c.ownerId, c]));
+    const byOwner = new Map(customers.map((c) => [c.ownerId, customerAt(c, branchId)]));
     const items = rows.map((r): NotificationLogItem => {
       const customer = r.ownerId ? byOwner.get(r.ownerId) : undefined;
       return {

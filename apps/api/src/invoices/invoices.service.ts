@@ -24,6 +24,7 @@ import type {
 } from '@gearva/database';
 import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
+import { customerAt } from '../customers/branch-scope';
 import { AppException } from '../common/errors/app-exception';
 import { fromDbDate, toDbDate } from '../maintenance/records.service';
 
@@ -114,10 +115,14 @@ export class InvoicesService {
       );
     }
 
-    const customer = await tx.garageCustomer.findFirstOrThrow({
-      where: { id: visit.garageCustomerId, garageId },
-      include: { owner: true },
-    });
+    // The name the visit's branch knows them by (flow.md 1.1).
+    const customer = customerAt(
+      await tx.garageCustomer.findFirstOrThrow({
+        where: { id: visit.garageCustomerId, garageId },
+        include: { owner: true, branches: true },
+      }),
+      visit.branchId,
+    );
     const vehicle = await tx.vehicle.findFirstOrThrow({
       where: { id: visit.vehicleId, garageId },
     });

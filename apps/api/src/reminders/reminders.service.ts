@@ -25,6 +25,7 @@ import { ClsService } from 'nestjs-cls';
 import { RequestContext } from '../common/context/request-context';
 import { PlatformDb } from '../common/db/platform-db';
 import { TenantDb } from '../common/db/tenant-db';
+import { customerAt } from '../customers/branch-scope';
 import { garageLockReason } from '../common/garage-lock';
 import { ENV, type Env } from '../config/env';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
@@ -232,7 +233,7 @@ export class RemindersService implements OnApplicationBootstrap {
       include: {
         serviceType: true,
         sourceRecord: { select: { customName: true, branchId: true } },
-        vehicle: { include: { customer: { include: { owner: true } } } },
+        vehicle: { include: { customer: { include: { owner: true, branches: true } } } },
       },
       orderBy: { createdAt: 'asc' },
     });
@@ -272,7 +273,9 @@ export class RemindersService implements OnApplicationBootstrap {
           leadDays: settings.reminderLeadDays,
         },
       );
-      const { customer, ...car } = vehicle;
+      const { customer: found, ...car } = vehicle;
+      // The name and email of the branch that did the service (flow.md 1.1).
+      const customer = customerAt(found, reminder.sourceRecord.branchId);
       open.push({ reminder, round, status, estimatedKm, vehicle: car as Vehicle, customer });
     }
     return open;

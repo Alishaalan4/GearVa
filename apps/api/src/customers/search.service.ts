@@ -46,7 +46,7 @@ function escapeLike(value: string): string {
  * every car, the most recently seen first (step 7.12). Each car carries its status
  * (car-status.ts). Runs in TenantDb, so RLS applies to every table it reads, `owners`
  * included (linked-only, database.md 6.6). Staff of one branch find only that branch's
- * customers (flow.md 1.1).
+ * customers and cars, by the name that branch gave them (flow.md 1.1).
  */
 @Injectable()
 export class SearchService {
@@ -68,35 +68,43 @@ export class SearchService {
       ? Prisma.sql`(v."id" IS NOT NULL AND v."plate_normalized" LIKE ${`${escapeLike(plate)}%`})`
       : Prisma.sql`FALSE`;
     const phoneMatch = byPhone ? Prisma.sql`o."phone" LIKE ${`%${digits}`}` : Prisma.sql`FALSE`;
+    const branchId = this.context.actor?.branchId ?? null;
+    const name = branchId ? Prisma.sql`COALESCE(cb."name", gc."name")` : Prisma.sql`gc."name"`;
     const nameMatch = byName
-      ? Prisma.sql`gc."name" ILIKE ${`%${escapeLike(q)}%`}`
+      ? Prisma.sql`${name} ILIKE ${`%${escapeLike(q)}%`}`
       : Prisma.sql`FALSE`;
     const filter =
       q === '' ? Prisma.sql`TRUE` : Prisma.sql`(${plateMatch} OR ${phoneMatch} OR ${nameMatch})`;
-    const branchId = this.context.actor?.branchId ?? null;
-    const inBranch = branchId
-      ? Prisma.sql`EXISTS (
-          SELECT 1 FROM "customer_branches" cb
-          WHERE cb."garage_id" = gc."garage_id" AND cb."garage_customer_id" = gc."id"
-            AND cb."branch_id" = ${branchId}::uuid)`
-      : Prisma.sql`TRUE`;
+    const customersOfBranch = branchId
+      ? Prisma.sql`JOIN "customer_branches" cb
+          ON cb."garage_id" = gc."garage_id" AND cb."garage_customer_id" = gc."id"
+            AND cb."branch_id" = ${branchId}::uuid`
+      : Prisma.empty;
+    const carOfBranch = branchId
+      ? Prisma.sql`AND EXISTS (
+          SELECT 1 FROM "vehicle_branches" vb
+          WHERE vb."garage_id" = v."garage_id" AND vb."vehicle_id" = v."id"
+            AND vb."branch_id" = ${branchId}::uuid)`
+      : Prisma.empty;
     const from = Prisma.sql`
       FROM "garage_customers" gc
       JOIN "owners" o ON o."id" = gc."owner_id"
+      ${customersOfBranch}
       LEFT JOIN "vehicles" v
         ON v."garage_id" = gc."garage_id" AND v."garage_customer_id" = gc."id" AND v."deleted_at" IS NULL
+        ${carOfBranch}
       WHERE gc."garage_id" = ${garageId}::uuid AND gc."deleted_at" IS NULL
-        AND ${inBranch} AND ${filter}`;
+        AND ${filter}`;
     const order =
       q === ''
         ? Prisma.sql`COALESCE(v."last_odometer_at", v."created_at", gc."created_at") DESC, gc."id", v."id"`
-        : Prisma.sql`(v."plate_normalized" = ${plate}) DESC NULLS LAST, gc."name", v."plate_normalized"`;
+        : Prisma.sql`(v."plate_normalized" = ${plate}) DESC NULLS LAST, ${name}, v."plate_normalized"`;
     const { skip, take } = toSkipTake(query);
     const { defaultDailyKm } = await this.systemSettings.get();
 
     const [rows, counted, statuses] = await this.db.run(async (tx) => {
       const found = await tx.$queryRaw<Row[]>`
-        SELECT gc."id" AS customer_id, gc."name" AS customer_name, o."phone",
+        SELECT gc."id" AS customer_id, ${name} AS customer_name, o."phone",
                v."id" AS vehicle_id, v."plate", v."make", v."model", v."year",
                v."distance_unit"::text AS distance_unit, v."current_km",
                v."last_odometer_at", v."avg_daily_km"::text AS avg_daily_km

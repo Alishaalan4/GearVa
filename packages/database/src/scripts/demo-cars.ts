@@ -162,7 +162,7 @@ async function add(db: PrismaClient, garageId: string, staffId: string): Promise
           create: { garageId, ownerId: owner.id, name: c.name, notes: MARK },
         });
         await tx.customerBranch.createMany({
-          data: [{ garageId, garageCustomerId: gc.id, branchId: branch.id }],
+          data: [{ garageId, garageCustomerId: gc.id, branchId: branch.id, isHome: true }],
           skipDuplicates: true,
         });
         customer = { id: gc.id, ownerId: owner.id };
@@ -182,6 +182,9 @@ async function add(db: PrismaClient, garageId: string, staffId: string): Promise
           lastOdometerAt: visitAt,
           avgDailyKm: DAILY_KM,
         },
+      });
+      await tx.vehicleBranch.create({
+        data: { garageId, vehicleId: vehicle.id, branchId: branch.id, isHome: true },
       });
       if (c.dueIn === null) continue;
 

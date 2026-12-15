@@ -17,7 +17,7 @@ import { AuditService } from '../audit/audit.service';
 import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { AppException } from '../common/errors/app-exception';
-import { customerInBranch, linkToBranch } from '../customers/branch-scope';
+import { carInBranch, customerAt, linkCar, linkCustomer } from '../customers/branch-scope';
 import { toCustomerSummary, toVehicleItem } from '../customers/mappers';
 import { InvoicesService, toInvoiceSummary } from '../invoices/invoices.service';
 import { InvoicePdfService } from '../invoices/pdf/invoice-pdf.service';
@@ -156,7 +156,7 @@ export class VisitsService {
         include: {
           branch: true,
           vehicle: true,
-          customer: { include: { owner: true } },
+          customer: { include: { owner: true, branches: true } },
           mechanic: true,
           // Newest first: a reissued invoice comes before the one it replaces.
           invoices: { orderBy: { issuedAt: 'desc' }, take: 1 },
@@ -176,7 +176,7 @@ export class VisitsService {
       status: visit.status,
       branch: { id: visit.branch.id, code: visit.branch.code, name: visit.branch.name },
       vehicle: toVehicleItem(visit.vehicle),
-      customer: toCustomerSummary(visit.customer),
+      customer: toCustomerSummary(customerAt(visit.customer, this.context.actor?.branchId)),
       mechanic: { id: visit.mechanic.id, name: visit.mechanic.name },
       odometerKm: visit.odometerKm,
       openedAt: visit.openedAt.toISOString(),
@@ -204,13 +204,21 @@ export class VisitsService {
         id: input.vehicleId,
         garageId,
         deletedAt: null,
-        customer: customerInBranch(actor.branchId),
+        ...carInBranch(actor.branchId),
       },
+      include: { customer: { select: { name: true } } },
     });
     if (!vehicle) throw vehicleNotFound();
-    const branchId = await this.branchFor(tx, input.branchId, vehicle.garageCustomerId);
-    // A visit makes them this branch's customer too (flow.md 1.1).
-    await linkToBranch(tx, { garageId, garageCustomerId: vehicle.garageCustomerId, branchId });
+    const branchId = await this.branchFor(tx, input.branchId, vehicle.id);
+    // A visit makes them this branch's customer too, with its own file (flow.md 1.1).
+    await linkCustomer(tx, {
+      garageId,
+      garageCustomerId: vehicle.garageCustomerId,
+      branchId,
+      isHome: false,
+      name: vehicle.customer.name,
+    });
+    await linkCar(tx, { garageId, vehicleId: vehicle.id, branchId, isHome: false });
 
     const now = new Date();
     const newKm = toKm(input.odometer, vehicle.distanceUnit);
@@ -271,12 +279,12 @@ export class VisitsService {
 
   /**
    * Staff of one branch always use it; owners and managers choose. Not chosen: the
-   * customer's branch when they have only one and it is open, else the main one (step 7.17).
+   * car's branch when it has only one and it is open, else the main one (step 7.17).
    */
   private async branchFor(
     tx: TenantTx,
     requested: string | undefined,
-    garageCustomerId: string,
+    vehicleId: string,
   ): Promise<string> {
     const garageId = this.db.garageId;
     const own = this.context.actor?.branchId ?? null;
@@ -288,8 +296,8 @@ export class VisitsService {
       );
     }
     if (!own && !requested) {
-      const links = await tx.customerBranch.findMany({
-        where: { garageId, garageCustomerId },
+      const links = await tx.vehicleBranch.findMany({
+        where: { garageId, vehicleId },
         select: { branch: { select: { id: true, isActive: true } } },
         take: 2,
       });
@@ -337,10 +345,13 @@ export class VisitsService {
       where: { id: visit.id },
       data: { status: 'DONE', finishedAt: new Date() },
     });
-    const customer = await tx.garageCustomer.findFirstOrThrow({
-      where: { id: visit.garageCustomerId, garageId: visit.garageId },
-      include: { owner: true },
-    });
+    const customer = customerAt(
+      await tx.garageCustomer.findFirstOrThrow({
+        where: { id: visit.garageCustomerId, garageId: visit.garageId },
+        include: { owner: true, branches: true },
+      }),
+      visit.branchId,
+    );
     const garage = await tx.garage.findUniqueOrThrow({
       where: { id: visit.garageId },
       select: { name: true },

@@ -28,7 +28,7 @@ PostgreSQL 16+, managed with Prisma 7 in `packages/database`. This file describe
 |---|---|---|---|
 | Platform | `admin_users`, `admin_access_logs`, `sessions`, `system_settings`, `subscription_payments`, `garage_applications`, `owners`, `device_tokens`, `announcements` | No | No (only reachable from admin/auth code). Exception (step 5.1): `subscription_payments`, `admin_access_logs` and `garage_applications` carry a `garage_id`, so they also get the tenant policy as a second guard, and are listed in `tenant-tables.ts`; `gearva_app` has no right on them at all |
 | Tenant root | `garages` | It is the tenant (`id`) | Yes, `id = app.garage_id` |
-| Tenant data | `garage_settings`, `branches`, `users`, `garage_customers`, `customer_branches`, `vehicles`, `service_types`*, `suggestions`, `visits`, `service_records`, `reminders`, `invoices`, `invoice_items`, `invoice_counters`, `payments`, `offers`, `notifications`, `files`, `audit_logs`, `offer_views`, `announcement_garages`, `announcement_dismissals` | Yes | Yes |
+| Tenant data | `garage_settings`, `branches`, `users`, `garage_customers`, `customer_branches`, `vehicle_branches`, `vehicles`, `service_types`*, `suggestions`, `visits`, `service_records`, `reminders`, `invoices`, `invoice_items`, `invoice_counters`, `payments`, `offers`, `notifications`, `files`, `audit_logs`, `offer_views`, `announcement_garages`, `announcement_dismissals` | Yes | Yes |
 
 \* `service_types` holds global defaults (`garage_id IS NULL`, readable by everyone, managed by admin) and garage overrides (`garage_id` set). See its special policy below. `owners` is a platform table with one exception: garage code reads the owners of its own customers (section 6.6).
 
@@ -227,7 +227,7 @@ Each garage has exactly one `OWNER` created by the admin when the garage is crea
 | **U** | (garageId, ownerId) | one link per garage and owner |
 
 #### `customer_branches` (step 7.17)
-`garageCustomerId` + `branchId` (PK), `garageId`, `createdAt`. The branches a customer belongs to: where they were added and where they visited. Staff of one branch see only its customers (flow.md 1.1). Garage-scoped foreign keys to `garage_customers` and `branches`; `SELECT` and `INSERT` only, so a link is never removed. Its migration filled it from the visits and from who added the customer (audit log), else the main branch.
+`garageCustomerId` + `branchId` (PK), `garageId`, `isHome`, `name?`, `email?`, `notes?`, `createdAt`. The branches a customer belongs to: where they were added and where they visited. Staff of one branch see only its customers (flow.md 1.1). Garage-scoped foreign keys to `garage_customers` and `branches`; `SELECT`, `INSERT` and `UPDATE` of the branch's own `name`, `email` and `notes` only, so a link is never removed. **Home branch** (`isHome`, exactly one, a partial unique index): uses the name, email and notes of `garage_customers`; any other branch has its own here (step 7.18; a CHECK requires its name). Its migration filled it from the visits and from who added the customer (audit log), else the main branch.
 
 The phone number lives on `owners`. Searching a garage's customers by phone joins `owners` and is always scoped through `garage_customers`, so a garage can never browse the global owners table.
 
@@ -248,6 +248,9 @@ The phone number lives on `owners`. Searching a garage's customers by phone join
 | notes | text? | |
 | deletedAt | timestamptz? | |
 | **U** (partial) | (garageId, plateNormalized) where deletedAt is null | |
+
+#### `vehicle_branches` (step 7.18)
+`vehicleId` + `branchId` (PK), `garageId`, `isHome`, `notes?`, `createdAt`. The branches that see a car: where it was added and where it visited (flow.md 1.1). The home branch uses `vehicles.notes`; any other has its own here. Same keys and grants as `customer_branches`.
 
 ### 4.4 Services, visits, records
 
@@ -638,7 +641,8 @@ garages            (status, expiresAt)
 users              U(email); U(inviteTokenHash); (garageId, role); U(garageId) WHERE role = 'OWNER' (exactly one owner)
 branches           U(garageId, code)
 garage_customers   U(garageId, ownerId); (garageId, deletedAt)
-customer_branches  PK(garageCustomerId, branchId); (branchId)
+customer_branches  PK(garageCustomerId, branchId); (branchId); U(garageCustomerId) WHERE isHome
+vehicle_branches   PK(vehicleId, branchId); (branchId); U(vehicleId) WHERE isHome
 owners             U(phone); U(email); U(inviteTokenHash)
 vehicles           U(garageId, plateNormalized) WHERE deletedAt IS NULL; (garageId, garageCustomerId); (ownerId)
 visits             (garageId, branchId, openedAt DESC); (vehicleId, openedAt DESC)

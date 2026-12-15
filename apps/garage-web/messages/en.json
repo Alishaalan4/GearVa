@@ -35,7 +35,7 @@
     "BRANCH_HAS_STAFF": "This branch still has active staff. Move them to another branch (or deactivate them) first.",
     "BRANCH_INACTIVE": "That branch is deactivated. Choose an active branch.",
     "VEHICLE_PLATE_EXISTS": "A car with this plate is already registered in this garage.",
-    "VEHICLE_PLATE_OTHER_BRANCH": "This plate belongs to a customer of another branch. If it is the same person, add them with their phone number and the car appears. Otherwise ask the garage owner.",
+    "VEHICLE_PLATE_OTHER_BRANCH": "This plate is already registered to another customer of your garage. Check the plate and the phone number, or ask the garage owner.",
     "ODOMETER_CONFIRMATION_REQUIRED": "The odometer looks unusual. Check it and confirm.",
     "VISIT_ALREADY_FINISHED": "This visit is already finished.",
     "VISIT_HAS_NO_RECORDS": "Add at least one service before finishing.",

@@ -67,6 +67,9 @@ export function CustomerPage({ customerId, existing }: { customerId: string; exi
               <div className="flex flex-wrap gap-2 pt-1 text-xs">
                 {c.remindersOptOut && <Pill tone="brand">{t('remindersOptOut')}</Pill>}
                 {c.marketingOptOut && <Pill tone="brand">{t('marketingOptOut')}</Pill>}
+                {c.branches.map((b) => (
+                  <Pill key={b.id}>{b.name}</Pill>
+                ))}
               </div>
             </div>
             <Button type="button" variant="secondary" onClick={() => setEditing(true)}>

@@ -2,6 +2,7 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type CreateCustomerInput,
   type CreateCustomerResponse,
+  type CustomerBranches,
   type CustomerDetail,
   type CustomerListItem,
   type CustomerListQuery,
@@ -11,7 +12,13 @@ import {
   type UpdateCustomerInput,
   normalizePlate,
 } from '@gearva/contracts';
-import { type Notification, Prisma, type TenantTx } from '@gearva/database';
+import {
+  type Branch,
+  type CustomerBranch,
+  type Notification,
+  Prisma,
+  type TenantTx,
+} from '@gearva/database';
 import { AuditService } from '../audit/audit.service';
 import { newAccessLink } from '../auth/access-links';
 import { RequestContext } from '../common/context/request-context';
@@ -41,6 +48,17 @@ function appAlreadyActive(): AppException {
     ERROR_CODES.OWNER_APP_ALREADY_ACTIVE,
     'This person already uses the owner app; their cars from this garage appear there',
   );
+}
+
+/** The customer's branches, the home one first, then by code. */
+function toBranches(links: (CustomerBranch & { branch: Branch })[]): CustomerBranches {
+  return [...links]
+    .sort(
+      (a, b) =>
+        Number(b.isHome) - Number(a.isHome) ||
+        a.branch.code.localeCompare(b.branch.code, 'en', { numeric: true }),
+    )
+    .map(({ branch }) => ({ id: branch.id, code: branch.code, name: branch.name }));
 }
 
 type InviteOutcome = 'INVITED' | 'ALREADY_ACTIVE' | 'EMAIL_USED';
@@ -141,16 +159,16 @@ export class CustomersService {
     const where: Prisma.GarageCustomerWhereInput = {
       garageId,
       deletedAt: null,
-      ...customerInBranch(branchId),
+      ...customerInBranch(branchId ?? query.branchId),
       ...filter,
     };
     const { defaultDailyKm } = await this.systemSettings.get();
-    const [rows, total, statuses] = await this.db.run(async (tx) => {
+    const [rows, total, statuses, showBranches] = await this.db.run(async (tx) => {
       const found = await tx.garageCustomer.findMany({
         where,
         include: {
           owner: true,
-          branches: true,
+          branches: { include: { branch: true } },
           vehicles: {
             where: { deletedAt: null, ...carInBranch(branchId) },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -165,10 +183,12 @@ export class CustomersService {
         found,
         counted,
         await carStatuses(tx, garageId, cars, defaultDailyKm, branchId),
+        await this.showBranches(tx),
       ] as const;
     });
     const items = rows.map((c): CustomerListItem => ({
       ...toCustomerSummary(customerAt(c, branchId)),
+      branches: showBranches ? toBranches(c.branches) : [],
       vehicleCount: c.vehicles.length,
       createdAt: c.createdAt.toISOString(),
       plates: c.vehicles.map((v) => v.plate),
@@ -406,11 +426,17 @@ export class CustomersService {
     return branch.id;
   }
 
+  /** Branch staff never learn of other branches; one branch alone is not worth showing. */
+  private async showBranches(tx: TenantTx): Promise<boolean> {
+    if (this.ownBranchId) return false;
+    return (await tx.branch.count({ where: { garageId: this.db.garageId } })) > 1;
+  }
+
   private async load(customerId: string): Promise<CustomerDetail> {
     const garageId = this.db.garageId;
     const branchId = this.ownBranchId;
-    const found = await this.db.run((tx) =>
-      tx.garageCustomer.findFirst({
+    const [found, showBranches] = await this.db.run(async (tx) => [
+      await tx.garageCustomer.findFirst({
         where: {
           id: customerId,
           garageId,
@@ -419,14 +445,15 @@ export class CustomersService {
         },
         include: {
           owner: true,
-          branches: true,
+          branches: { include: { branch: true } },
           vehicles: {
             where: { deletedAt: null, ...carInBranch(branchId) },
             orderBy: { createdAt: 'asc' },
           },
         },
       }),
-    );
+      await this.showBranches(tx),
+    ]);
     if (!found) throw customerNotFound();
     const customer = customerAt(found, branchId);
     // Since when this branch knows them.
@@ -441,6 +468,7 @@ export class CustomersService {
         : 'NONE';
     return {
       ...toCustomerSummary(customer),
+      branches: showBranches ? toBranches(found.branches) : [],
       notes: customer.notes,
       email: customer.email,
       remindersOptOut: customer.remindersOptOut,

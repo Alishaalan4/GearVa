@@ -315,7 +315,9 @@
     "empty": "No customers yet.",
     "noMatch": "No customer matches.",
     "noCar": "No car yet",
-    "total": "{count, plural, one {# customer} other {# customers}}"
+    "total": "{count, plural, one {# customer} other {# customers}}",
+    "branch": "Branch",
+    "allBranches": "All branches"
   },
   "quick": {
     "pickService": "Start a service",
@@ -976,7 +978,7 @@
     "OVERDUE": "Overdue",
     "SOON": "Due soon",
     "OK": "OK",
-    "NONE": "No services"
+    "NONE": "No reminder"
   },
   "password": {
     "show": "Show password",

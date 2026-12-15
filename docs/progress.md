@@ -75,7 +75,9 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.15 Eye button on password boxes | Done | e283610 |
 | 7 | 7.16 Script to change an owner app login email | Done | 6a911fa |
 | 7 | 7.17 Branches: staff of a branch see only its customers | Done | 4def9d6 |
-| 7 | 7.18 Branches: a separate customer file per branch | Written, awaiting push | |
+| 7 | 7.18 Branches: a separate customer file per branch | Done | 0cf37e6 |
+| 7 | 7.18b Live check of the branches, Revenue page fixes | Written, awaiting push | |
+| 7 | 7.19 Customers show their branches; "No reminder" label | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2887,6 +2889,51 @@ User report after 7.17: adding a phone in branch 2 that main already had opened 
 
 **Verified:** all API tests (402) and database tests (31) pass; lint, typecheck, format. The migration was run on a copy of the test database taken back to its 7.17 state (183 customers, 155 cars: one home each, every car at the right branches, no schema difference). The screens are to be checked by the user.
 
-**Commit:** _(pending)_ "Step 7.18: separate customer file for each branch"
+**Commit:** 0cf37e6 "Step 7.18: separate customer file for each branch"
+
+---
+
+## 7.18b Live check of the branches, Revenue page fixes (2026-12-15)
+
+**Summary**
+At the user's request, 7.17 and 7.18 were checked on the live site in the user's test garage, signed in as the managers of branches 2 and 3 and as the owner: new TEST customers, cars, visits, invoices and payments, the same phone and plate in two branches, every list and page of the other branch, and the totals. 93 of 93 API checks passed, and no page showed another branch's data (English and Arabic, laptop, and a phone width). Two bugs found on the Revenue page and fixed:
+- A long customer name in "Top customers" made the page wider than the screen; it is now cut with dots.
+- A manager of one branch read "All branches" under the title, over their own branch's numbers; it now shows the branch's name.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `apps/garage-web/features/revenue/revenue-page.tsx` | Both fixes |
+
+**Doc changes:** none.
+
+**Verified:** lint, typecheck, format; the layout fix tried on the live page in a browser (no overflow).
+
+**Commit:** _(pending)_ "Step 7.19: customer branches for the owner, revenue fixes" (with 7.19)
+
+---
+
+## 7.19 Customers show their branches; "No reminder" label (2026-12-15)
+
+**Summary**
+User decisions after the live check: a service at one branch keeps completing the car's open reminder from another, so nobody is reminded of work already done; and the owner should see which branch each customer belongs to.
+- The car status "No services" reads **"No reminder"** (بلا تذكير): the car may well have had services.
+- The customers list and the customer page show the branches, the home one first, to people of all branches in garages with 2 or more. Branch staff get an empty list from the API.
+- A **branch filter** above the customers list, for the same people (`branchId` on `GET /v1/customers`; staff of one branch keep their own).
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/contracts/src/customers.ts` | `branches` on the list item and the detail; `branchId` in the list query |
+| `apps/api/src/customers/customers.service.ts` | Fills it |
+| `apps/garage-web/features/customers/customer-list.tsx`, `customer-page.tsx`, `features/vehicles/car-status-pill.tsx`, `messages/en.json`, `ar.json` | Shown; the label |
+| `packages/database/src/scripts/demo-cars.ts` | The label in its texts |
+| `apps/api/test/branches.spec.ts` | 2 more tests |
+
+**Doc changes:** flow.md 1.1, 3.3; README (the label).
+
+**Verified:** all API tests (404) pass; lint, typecheck, format; the list, the customer page and Revenue opened in a browser on the test database (laptop and phone width, English and Arabic).
+
+**Commit:** _(pending)_ "Step 7.19: customer branches for the owner, revenue fixes"
 
 ---

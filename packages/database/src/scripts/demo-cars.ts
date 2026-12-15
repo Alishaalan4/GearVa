@@ -1,7 +1,7 @@
 // npm run demo:cars -w @gearva/database -- <garage staff email> [--remove]
 //
 // Step 7.12: sample customers and cars in one garage, to try the car status (Overdue,
-// Due soon, OK, No services) on the search page and the reminders. Each car has one
+// Due soon, OK, No reminder) on the search page and the reminders. Each car has one
 // finished oil change 90 days ago and its reminder, set so the statuses come out as
 // listed below with the garage's lead (500 km by default). The customers have no email,
 // so their due reminders wait on the WhatsApp list; nothing is sent to anyone. Their
@@ -37,7 +37,7 @@ interface DemoCar {
   dueIn: number | null;
 }
 
-// Expected: OK, Due soon, Due soon, Overdue, OK, No services.
+// Expected: OK, Due soon, Due soon, Overdue, OK, No reminder.
 const CARS: DemoCar[] = [
   {
     name: 'Karim Haddad',
@@ -234,7 +234,7 @@ async function add(db: PrismaClient, garageId: string, staffId: string): Promise
   });
   console.log(
     `Added ${CARS.length} demo cars. Expected: A 123456 OK, B 220011 Due soon, B 884201 Due soon, ` +
-      'C 310977 Overdue, A 556120 OK, D 400400 No services.',
+      'C 310977 Overdue, A 556120 OK, D 400400 No reminder.',
   );
 }
 

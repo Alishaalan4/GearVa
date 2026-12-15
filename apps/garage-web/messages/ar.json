@@ -315,7 +315,9 @@
     "empty": "لا زبائن بعد.",
     "noMatch": "لا زبون مطابق.",
     "noCar": "لا سيارة بعد",
-    "total": "{count, plural, one {زبون واحد} two {زبونان} few {# زبائن} many {# زبونًا} other {# زبون}}"
+    "total": "{count, plural, one {زبون واحد} two {زبونان} few {# زبائن} many {# زبونًا} other {# زبون}}",
+    "branch": "الفرع",
+    "allBranches": "كل الفروع"
   },
   "quick": {
     "pickService": "ابدأ خدمة",
@@ -976,7 +978,7 @@
     "OVERDUE": "متأخرة",
     "SOON": "قريباً",
     "OK": "جيدة",
-    "NONE": "لا خدمات"
+    "NONE": "بلا تذكير"
   },
   "password": {
     "show": "إظهار كلمة المرور",

@@ -146,6 +146,40 @@ describe('Branches: each branch sees its own customers (flow.md 1.1)', () => {
     expect(await list(allManager)).toEqual(['Main Only', 'Second Only', 'Shared']);
   });
 
+  it('the owner sees each customer’s branches; branch staff see none (step 7.19)', async () => {
+    const of = async (cookie: string, p: Person) => {
+      const item = (await as(cookie).get(`/v1/customers?q=${p.phone}`).expect(200)).body.items[0];
+      const page = (await as(cookie).get(`/v1/customers/${p.customerId}`).expect(200)).body;
+      expect(page.branches).toEqual(item.branches);
+      return item.branches.map((b: { code: string }) => b.code);
+    };
+    expect(await of(owner, shared)).toEqual(['BR1', 'BR2']);
+    expect(await of(allManager, secondOnly)).toEqual(['BR2']);
+    expect(await of(secondManager, shared)).toEqual([]);
+    expect(await of(mainReception, shared)).toEqual([]);
+    const single = await createGarageWithOwner(app);
+    const cookie = (await staffLogin(app, single.ownerEmail, single.password)).cookie;
+    const c = await as(cookie)
+      .post('/v1/customers', { name: 'One Branch', phone: randomPhone() })
+      .expect(201);
+    expect(c.body.branches).toEqual([]);
+  });
+
+  it('the branch filter: for people of all branches only (step 7.19)', async () => {
+    const list = async (cookie: string, branchId: string, q = '') =>
+      (await as(cookie).get(`/v1/customers?branchId=${branchId}${q}`).expect(200)).body;
+    const second = await list(owner, secondId);
+    expect(names(second)).toEqual(['Second Only', 'Shared']);
+    expect(second.total).toBe(2);
+    expect(names(await list(owner, g.branchId))).toEqual(['Main Only', 'Shared']);
+    expect(names(await list(owner, secondId, `&q=${mainOnly.phone}`))).toEqual([]);
+    // Branch staff keep their own branch, whatever they ask for.
+    expect(names(await list(secondManager, g.branchId))).toEqual(['Second Only', 'Shared']);
+    const other = await createGarageWithOwner(app);
+    expect(names(await list(owner, other.branchId))).toEqual([]);
+    await as(owner).get('/v1/customers?branchId=nope').expect(400);
+  });
+
   it('the list total counts only the branch too', async () => {
     const res = await as(secondManager).get('/v1/customers').expect(200);
     expect(res.body.total).toBe(2);

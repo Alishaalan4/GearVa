@@ -44,7 +44,7 @@ function Panel({
 }) {
   return (
     <section
-      className={`flex flex-col rounded-xl border border-line bg-card p-4 sm:p-5 ${className}`}
+      className={`flex min-w-0 flex-col rounded-xl border border-line bg-card p-4 sm:p-5 ${className}`}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-bold">{title}</h2>
@@ -75,10 +75,11 @@ export function RevenuePage() {
       </div>
     );
   }
-  return <FullRevenue canPickBranch={me.branchId === null} />;
+  return <FullRevenue ownBranchId={me.branchId} />;
 }
 
-function FullRevenue({ canPickBranch }: { canPickBranch: boolean }) {
+function FullRevenue({ ownBranchId }: { ownBranchId: string | null }) {
+  const canPickBranch = ownBranchId === null;
   const t = useTranslations('revenue');
   const tCommon = useTranslations('common');
   const format = useFormatter();
@@ -97,7 +98,11 @@ function FullRevenue({ canPickBranch }: { canPickBranch: boolean }) {
   });
   const r = report.data;
   const branchList = branches.data?.items ?? [];
-  const branchName = branchList.find((b) => b.id === branchId)?.name;
+  // A manager of one branch always sees that branch's numbers (flow.md 1.1).
+  const shownBranchId = ownBranchId ?? branchId;
+  const branchName = shownBranchId
+    ? (branches.data?.items.find((b) => b.id === shownBranchId)?.name ?? '…')
+    : t('allBranches');
 
   const title = (rep: RevenueReport) =>
     rep.period === 'DAY'
@@ -131,7 +136,7 @@ function FullRevenue({ canPickBranch }: { canPickBranch: boolean }) {
         <div className="min-w-0">
           <h1 className="text-2xl font-extrabold">{t('title')}</h1>
           <p className="text-sm text-muted">
-            {r ? title(r) : '…'} · {branchName ?? t('allBranches')}
+            {r ? title(r) : '…'} · {branchName}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -242,7 +247,8 @@ function FullRevenue({ canPickBranch }: { canPickBranch: boolean }) {
             <Panel className="lg:col-span-2" title={t('debtsTitle')}>
               <DebtsTable />
             </Panel>
-            <div className="grid content-start gap-4">
+            {/* one column that may shrink, so a long customer name is cut, not the page */}
+            <div className="grid min-w-0 grid-cols-1 content-start gap-4">
               <Panel title={t('byMethod')}>
                 {r.byMethod.length === 0 ? (
                   <p className="text-sm text-muted">{t('nothingYet')}</p>

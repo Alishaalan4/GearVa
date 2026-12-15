@@ -70,7 +70,14 @@ export interface CustomerSummary {
 export const OWNER_APP_STATUSES = ['NONE', 'INVITED', 'ACTIVE'] as const;
 export type OwnerAppStatus = (typeof OWNER_APP_STATUSES)[number];
 
+/**
+ * The branches a customer belongs to, the home branch first (flow.md 1.1). Only for people
+ * of all branches in a garage with more than one; empty for everyone else.
+ */
+export type CustomerBranches = { id: string; code: string; name: string }[];
+
 export interface CustomerDetail extends CustomerSummary {
+  branches: CustomerBranches;
   notes: string | null;
   email: string | null;
   remindersOptOut: boolean;
@@ -88,10 +95,13 @@ export interface CustomerDetail extends CustomerSummary {
  */
 export const customerListQuerySchema = paginationQuerySchema.extend({
   q: z.string().trim().max(60).optional(),
+  /** only this branch's customers; for people of all branches (staff of one always get theirs) */
+  branchId: z.uuid().optional(),
 });
 export type CustomerListQuery = z.infer<typeof customerListQuerySchema>;
 
 export interface CustomerListItem extends CustomerSummary {
+  branches: CustomerBranches;
   vehicleCount: number;
   createdAt: string;
   /** step 7.13: the plates of their cars, oldest car first */

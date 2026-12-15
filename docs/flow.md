@@ -48,6 +48,8 @@ This matrix is enforced by a `RolesGuard` in the API. The web app hides what a r
 - **A car shows only at the branches where it was added or visited** (`vehicle_branches`), each with its own notes on it. A car that visited two branches: each sees its own visits, prices and debt. The plate, make and last km are facts about the car, so they are shared: the odometer check needs the real last reading. The customer sees everything in the owner app.
 - **Adding a customer:** branch staff always add to their own branch. A phone the garage already has at another branch gives this branch its own clean file of the same person (201, as for a new customer, and nothing says another branch knows them), never a duplicate. Adding the plate of a car they already have at another branch shows that same car here, with its real last km. People of all branches may choose the branch (`branchId`, default the main one).
 - **A plate of another branch's customer** is refused with `VEHICLE_PLATE_OTHER_BRANCH`, without saying whose it is.
+- **One reminder per car and service:** a service done at any branch completes the open reminder for it, whichever branch made it, so nobody is reminded of work already done (user decision 2026-12-15). The earlier branch then shows "No reminder".
+- People of all branches see each customer's branches, the home one first, on the list and the customer page (garages with 2 or more branches; `branches`, empty for branch staff), and can filter the list by branch (`GET /v1/customers?branchId=`; for branch staff it changes nothing).
 - Not per branch: offers, service types, autocomplete suggestions and garage settings belong to the whole garage.
 - Tests: `apps/api/test/branches.spec.ts`.
 
@@ -201,11 +203,11 @@ Step 7.12 (user request 2026-12-12, from the user's demo): the search page opens
 - **Overdue:** the due km is reached or the due date has passed.
 - **Due soon:** within the lead (500 km or 7 days by default, set per garage by Gearva, 9.5).
 - **OK:** a next service exists and is not close.
-- **No services:** no open reminder.
+- **No reminder** ("No services" until step 7.19): no open reminder. Either nothing was done yet, or the next service was done since, perhaps at another branch, so the customer needs no reminder here.
 
 Each row: plate, make, model, year and the customer's name; the last recorded km and the status on the other side. A customer without a car shows the name, the phone and "No car yet". Sample data to try it: `npm run demo:cars -w @gearva/database -- <garage staff email>` adds six cars to that staff member's garage (one of each status, customers without email, phones +961 70 999 00x, notes `GEARVA_DEMO`); `--remove` hides them again as the app deletes a customer.
 
-Garage web (step 2.5): the home page is this search for every role, with results as you type (from 2 characters). A "Customers" page in the header lists all customers (paginated, with a name or phone filter). Since step 7.13 (user request 2026-12-12, from the demo) each row shows the name, the phone and the plates of the customer's cars, and the most urgent status of those cars (Overdue, Due soon, OK, No services, as on the search page); the filter also finds a plate by its beginning. API: `GET /v1/customers` items have `plates` (oldest car first) and `status`. A result opens the car, or the customer when they have no car yet. "Add customer" carries a phone-looking search text into the form; a phone the garage already has opens that customer's file with a note. The car page shows today's estimated odometer and the service history (newest first).
+Garage web (step 2.5): the home page is this search for every role, with results as you type (from 2 characters). A "Customers" page in the header lists all customers (paginated, with a name or phone filter). Since step 7.13 (user request 2026-12-12, from the demo) each row shows the name, the phone and the plates of the customer's cars, and the most urgent status of those cars (Overdue, Due soon, OK, No reminder, as on the search page); the filter also finds a plate by its beginning. API: `GET /v1/customers` items have `plates` (oldest car first) and `status`. A result opens the car, or the customer when they have no car yet. "Add customer" carries a phone-looking search text into the form; a phone the garage already has opens that customer's file with a note. The car page shows today's estimated odometer and the service history (newest first).
 
 
 ---

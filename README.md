@@ -146,7 +146,7 @@ test:tenancy          # the tenant-isolation suite, must always pass
 
 `db:seed` and `test:tenancy` are added in Phase 1, when there is something to seed and test.
 
-`npm run demo:cars -w @gearva/database -- <garage staff email>` adds six sample cars (one of each status: Overdue, Due soon, OK, No services) to that garage, to try the search page and reminders (step 7.12, flow.md 3.3); add `--remove` to take them away.
+`npm run demo:cars -w @gearva/database -- <garage staff email>` adds six sample cars (one of each status: Overdue, Due soon, OK, No reminder) to that garage, to try the search page and reminders (step 7.12, flow.md 3.3); add `--remove` to take them away.
 
 `npm run owner:email -w @gearva/database -- <current email> <new email>` shows what changing an owner app login email would do; add `--yes` to change it (step 7.16, flow.md 11.8). For the live database, set `PLATFORM_DATABASE_URL` in the shell to the value from gearva-api's Environment on Render first.
 

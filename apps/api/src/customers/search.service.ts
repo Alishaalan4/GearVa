@@ -7,6 +7,7 @@ import {
   normalizePlate,
 } from '@gearva/contracts';
 import { Prisma } from '@gearva/database';
+import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { paginated, toSkipTake } from '../common/pagination';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
@@ -44,13 +45,15 @@ function escapeLike(value: string): string {
  * "03 123 456" finds +9613123456); a name anywhere in it (step 7.12). An empty box lists
  * every car, the most recently seen first (step 7.12). Each car carries its status
  * (car-status.ts). Runs in TenantDb, so RLS applies to every table it reads, `owners`
- * included (linked-only, database.md 6.6).
+ * included (linked-only, database.md 6.6). Staff of one branch find only that branch's
+ * customers (flow.md 1.1).
  */
 @Injectable()
 export class SearchService {
   constructor(
     private readonly db: TenantDb,
     private readonly systemSettings: SystemSettingsService,
+    private readonly context: RequestContext,
   ) {}
 
   async search(query: SearchQuery): Promise<Paginated<SearchResult>> {
@@ -70,13 +73,20 @@ export class SearchService {
       : Prisma.sql`FALSE`;
     const filter =
       q === '' ? Prisma.sql`TRUE` : Prisma.sql`(${plateMatch} OR ${phoneMatch} OR ${nameMatch})`;
+    const branchId = this.context.actor?.branchId ?? null;
+    const inBranch = branchId
+      ? Prisma.sql`EXISTS (
+          SELECT 1 FROM "customer_branches" cb
+          WHERE cb."garage_id" = gc."garage_id" AND cb."garage_customer_id" = gc."id"
+            AND cb."branch_id" = ${branchId}::uuid)`
+      : Prisma.sql`TRUE`;
     const from = Prisma.sql`
       FROM "garage_customers" gc
       JOIN "owners" o ON o."id" = gc."owner_id"
       LEFT JOIN "vehicles" v
         ON v."garage_id" = gc."garage_id" AND v."garage_customer_id" = gc."id" AND v."deleted_at" IS NULL
       WHERE gc."garage_id" = ${garageId}::uuid AND gc."deleted_at" IS NULL
-        AND ${filter}`;
+        AND ${inBranch} AND ${filter}`;
     const order =
       q === ''
         ? Prisma.sql`COALESCE(v."last_odometer_at", v."created_at", gc."created_at") DESC, gc."id", v."id"`
@@ -106,7 +116,11 @@ export class SearchService {
               },
             ],
       );
-      return [found, total, await carStatuses(tx, garageId, cars, defaultDailyKm)] as const;
+      return [
+        found,
+        total,
+        await carStatuses(tx, garageId, cars, defaultDailyKm, branchId),
+      ] as const;
     });
 
     const items = rows.map((r): SearchResult => ({

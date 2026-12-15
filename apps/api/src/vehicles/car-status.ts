@@ -22,12 +22,14 @@ export interface CarForStatus {
  * the reminder scan and the owner app (nextServiceStatus, flow.md 9.1): the car's
  * estimated km (flow.md 5.2) against each open service or recommended reminder, with the
  * garage's lead km and days. A warranty end is not a service, so it does not count.
+ * With a `branchId`, only services done at that branch count (flow.md 1.1).
  */
 export async function carStatuses(
   tx: TenantTx,
   garageId: string,
   cars: CarForStatus[],
   systemDailyKm: number,
+  branchId: string | null,
   now = new Date(),
 ): Promise<Map<string, CarStatus>> {
   const statuses = new Map<string, CarStatus>(cars.map((c) => [c.id, 'NONE']));
@@ -42,6 +44,7 @@ export async function carStatuses(
         vehicleId: { in: cars.map((c) => c.id) },
         status: { in: ['ACTIVE', 'SENT'] },
         kind: { in: ['SERVICE_DUE', 'RECOMMENDED_NEXT'] },
+        ...(branchId ? { sourceRecord: { branchId } } : {}),
       },
       select: { vehicleId: true, kind: true, nextDueKm: true, nextDueDate: true },
     }),

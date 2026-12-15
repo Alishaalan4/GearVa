@@ -11,8 +11,10 @@ import {
 } from '@gearva/contracts';
 import { Prisma, type TenantTx } from '@gearva/database';
 import { AuditService } from '../audit/audit.service';
+import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { AppException } from '../common/errors/app-exception';
+import { customerInBranch } from '../customers/branch-scope';
 import { customerNotFound } from '../customers/customers.service';
 import { toCustomerSummary, toVehicleItem } from '../customers/mappers';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
@@ -28,7 +30,8 @@ const isUniqueViolation = (error: unknown) =>
 /**
  * A garage's vehicles (flow.md 3.2, 3.2.1, database.md 4.3). The odometer is entered in
  * the car's unit and stored in km; it changes later only through visits (step 2.4).
- * A plate is unique per garage among cars that are not deleted.
+ * A plate is unique per garage among cars that are not deleted. Staff of one branch reach
+ * only the cars of that branch's customers (flow.md 1.1).
  */
 @Injectable()
 export class VehiclesService {
@@ -37,7 +40,13 @@ export class VehiclesService {
     private readonly suggestions: SuggestionsService,
     private readonly audit: AuditService,
     private readonly systemSettings: SystemSettingsService,
+    private readonly context: RequestContext,
   ) {}
+
+  /** The customers the acting person may see (branch-scope.ts). */
+  private inBranch() {
+    return customerInBranch(this.context.actor?.branchId);
+  }
 
   /** flow.md 3.2.1: a car for an existing customer (any number of cars per customer). */
   async create(customerId: string, input: CreateVehicleInput): Promise<VehicleDetail> {
@@ -47,7 +56,7 @@ export class VehiclesService {
     try {
       vehicleId = await this.db.run(async (tx) => {
         const customer = await tx.garageCustomer.findFirst({
-          where: { id: customerId, garageId, deletedAt: null },
+          where: { id: customerId, garageId, deletedAt: null, ...this.inBranch() },
         });
         if (!customer) throw customerNotFound();
         await this.assertPlateFree(tx, plateNormalized);
@@ -94,7 +103,7 @@ export class VehiclesService {
     try {
       await this.db.run(async (tx) => {
         const current = await tx.vehicle.findFirst({
-          where: { id: vehicleId, garageId, deletedAt: null },
+          where: { id: vehicleId, garageId, deletedAt: null, customer: this.inBranch() },
         });
         if (!current) throw vehicleNotFound();
         const plateNormalized = input.plate === undefined ? undefined : normalizePlate(input.plate);
@@ -133,9 +142,17 @@ export class VehiclesService {
   private async assertPlateFree(tx: TenantTx, plateNormalized: string): Promise<void> {
     const existing = await tx.vehicle.findFirst({
       where: { garageId: this.db.garageId, plateNormalized, deletedAt: null },
-      include: { customer: { include: { owner: true } } },
+      include: { customer: { include: { owner: true, branches: true } } },
     });
     if (!existing) return;
+    const own = this.context.actor?.branchId;
+    if (own && !existing.customer.branches.some((b) => b.branchId === own)) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        ERROR_CODES.VEHICLE_PLATE_OTHER_BRANCH,
+        'This plate belongs to a customer of another branch',
+      );
+    }
     const details: PlateExistsDetails = {
       vehicle: toVehicleItem(existing),
       customer: toCustomerSummary(existing.customer),
@@ -154,7 +171,7 @@ export class VehiclesService {
       async (tx) =>
         [
           await tx.vehicle.findFirst({
-            where: { id: vehicleId, garageId, deletedAt: null },
+            where: { id: vehicleId, garageId, deletedAt: null, customer: this.inBranch() },
             include: { customer: { include: { owner: true } } },
           }),
           await tx.garageSettings.findUnique({

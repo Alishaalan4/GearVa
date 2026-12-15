@@ -16,6 +16,7 @@ export const TENANT_TABLES = [
   'audit_logs',
   // Phase 2
   'garage_customers',
+  'customer_branches',
   'vehicles',
   'service_types',
   'suggestions',

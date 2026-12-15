@@ -37,6 +37,11 @@ export const createCustomerSchema = z.object({
   phone: phoneSchema,
   notes: optionalNotes,
   email: optionalEmail,
+  /**
+   * Step 7.17: the branch the customer is added to. Only for staff of all branches (the
+   * default is the main branch); staff of one branch always add to their own.
+   */
+  branchId: z.uuid().optional(),
 });
 export type CreateCustomerInput = z.infer<typeof createCustomerSchema>;
 

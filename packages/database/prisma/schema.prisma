@@ -290,6 +290,7 @@ model Garage {
   auditLogs              AuditLog[]
   notifications          Notification[]
   customers              GarageCustomer[]
+  customerBranches       CustomerBranch[]
   vehicles               Vehicle[]
   serviceTypes           ServiceType[]
   suggestions            Suggestion[]
@@ -361,6 +362,8 @@ model Branch {
   serviceRecords  ServiceRecord[]
   invoiceCounters InvoiceCounter[]
   invoices        Invoice[]
+  customers       CustomerBranch[]
+  notifications   Notification[]
 
   @@unique([garageId, code])
   // Target of the garage-scoped foreign keys (section 6.6): a row can only point to a
@@ -431,16 +434,34 @@ model GarageCustomer {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  garage   Garage    @relation(fields: [garageId], references: [id])
-  owner    Owner     @relation(fields: [ownerId], references: [id])
+  garage   Garage           @relation(fields: [garageId], references: [id])
+  owner    Owner            @relation(fields: [ownerId], references: [id])
   vehicles Vehicle[]
   visits   Visit[]
   invoices Invoice[]
+  branches CustomerBranch[]
 
   @@unique([garageId, ownerId])
   @@unique([garageId, id])
   @@index([garageId, deletedAt])
   @@map("garage_customers")
+}
+
+// The branches a customer belongs to (step 7.17, flow.md 1.1): where they were added and
+// where they visited. Staff of one branch see only its customers.
+model CustomerBranch {
+  garageCustomerId String   @map("garage_customer_id") @db.Uuid
+  branchId         String   @map("branch_id") @db.Uuid
+  garageId         String   @map("garage_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  garage   Garage         @relation(fields: [garageId], references: [id])
+  customer GarageCustomer @relation(fields: [garageId, garageCustomerId], references: [garageId, id])
+  branch   Branch         @relation(fields: [garageId, branchId], references: [garageId, id])
+
+  @@id([garageCustomerId, branchId])
+  @@index([branchId])
+  @@map("customer_branches")
 }
 
 model Vehicle {
@@ -860,6 +881,8 @@ model Notification {
   garageId     String              @map("garage_id") @db.Uuid
   ownerId      String?             @map("owner_id") @db.Uuid
   userId       String?             @map("user_id") @db.Uuid
+  // the branch it is about (step 7.17); null = the whole garage
+  branchId     String?             @map("branch_id") @db.Uuid
   channel      NotificationChannel
   type         NotificationType
   template     String
@@ -878,11 +901,13 @@ model Notification {
   createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  garage Garage @relation(fields: [garageId], references: [id])
-  user   User?  @relation(fields: [userId], references: [id])
-  owner  Owner? @relation(fields: [ownerId], references: [id])
+  garage Garage  @relation(fields: [garageId], references: [id])
+  branch Branch? @relation(fields: [garageId, branchId], references: [garageId, id], onDelete: Restrict)
+  user   User?   @relation(fields: [userId], references: [id])
+  owner  Owner?  @relation(fields: [ownerId], references: [id])
 
   @@unique([garageId, dedupeKey])
+  @@index([garageId, branchId, createdAt(sort: Desc)])
   @@index([garageId, status, scheduledFor])
   @@index([ownerId, readAt])
   @@map("notifications")

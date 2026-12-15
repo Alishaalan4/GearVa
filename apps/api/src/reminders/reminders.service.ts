@@ -38,7 +38,7 @@ import type { ScheduledJob } from '../common/jobs/scheduled-job';
 export interface DueReminder {
   reminder: Reminder & {
     serviceType: ServiceType | null;
-    sourceRecord: { customName: string | null };
+    sourceRecord: { customName: string | null; branchId: string };
   };
   /** the round to send: notifyCount + 1 */
   round: number;
@@ -209,7 +209,11 @@ export class RemindersService implements OnApplicationBootstrap {
     );
   }
 
-  /** Every open reminder of the garage with its status and the round due now (or null). */
+  /**
+   * Every open reminder of the garage with its status and the round due now (or null).
+   * Staff of one branch get only those of services done there (flow.md 1.1); the hourly
+   * scan has no branch, so it covers all of them.
+   */
   private async findOpen(
     tx: TenantTx,
     garage: Pick<Garage, 'id' | 'timezone'>,
@@ -217,15 +221,17 @@ export class RemindersService implements OnApplicationBootstrap {
     system: SystemSettings,
   ): Promise<OpenReminder[]> {
     const settings = await tx.garageSettings.findUniqueOrThrow({ where: { garageId: garage.id } });
+    const branchId = this.context.actor?.branchId;
     const reminders = await tx.reminder.findMany({
       where: {
         garageId: garage.id,
         status: { in: ['ACTIVE', 'SENT'] },
+        ...(branchId ? { sourceRecord: { branchId } } : {}),
         vehicle: { deletedAt: null, customer: { deletedAt: null, remindersOptOut: false } },
       },
       include: {
         serviceType: true,
-        sourceRecord: { select: { customName: true } },
+        sourceRecord: { select: { customName: true, branchId: true } },
         vehicle: { include: { customer: { include: { owner: true } } } },
       },
       orderBy: { createdAt: 'asc' },
@@ -340,6 +346,7 @@ export class RemindersService implements OnApplicationBootstrap {
     };
     return {
       garageId: garage.id,
+      branchId: reminder.sourceRecord.branchId,
       channel: 'EMAIL',
       type: kind.type,
       template: kind.template,
@@ -404,7 +411,7 @@ export class RemindersService implements OnApplicationBootstrap {
           remindersOptOut: false,
           email: { not: null },
         },
-        include: { owner: true },
+        include: { owner: true, branches: { select: { branchId: true } } },
       });
       const reminded = await tx.notification.findMany({
         where: {
@@ -422,6 +429,7 @@ export class RemindersService implements OnApplicationBootstrap {
         .filter((c) => !remindedOwners.has(c.ownerId))
         .map((c) => ({
           garageId: garage.id,
+          branchId: c.branches.length === 1 ? (c.branches[0]?.branchId ?? null) : null,
           channel: 'EMAIL' as const,
           type: 'MONTHLY_REMINDER' as const,
           template: 'monthly-reminder',

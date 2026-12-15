@@ -9,6 +9,7 @@ import {
   dailyKmFor,
   fromKm,
 } from '@gearva/contracts';
+import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { AppException } from '../common/errors/app-exception';
 import { paginated, toSkipTake } from '../common/pagination';
@@ -34,6 +35,7 @@ export class ReminderListService {
   constructor(
     private readonly db: TenantDb,
     private readonly reminders: RemindersService,
+    private readonly context: RequestContext,
   ) {}
 
   /**
@@ -161,10 +163,19 @@ export class ReminderListService {
    */
   async markWhatsappSent(reminderId: string, round: number): Promise<MarkWhatsappSentResponse> {
     const garageId = this.db.garageId;
+    const branchId = this.context.actor?.branchId;
     const counted = await this.db.run(async (tx) => {
       const reminder = await tx.reminder.findFirst({
-        where: { id: reminderId, garageId, vehicle: { deletedAt: null } },
-        include: { vehicle: { include: { customer: { include: { owner: true } } } } },
+        where: {
+          id: reminderId,
+          garageId,
+          vehicle: { deletedAt: null },
+          ...(branchId ? { sourceRecord: { branchId } } : {}),
+        },
+        include: {
+          sourceRecord: { select: { branchId: true } },
+          vehicle: { include: { customer: { include: { owner: true } } } },
+        },
       });
       if (!reminder) throw reminderNotFound();
       if (reminder.notifyCount >= round) return false;
@@ -184,6 +195,7 @@ export class ReminderListService {
         data: [
           {
             garageId,
+            branchId: reminder.sourceRecord.branchId,
             channel: 'WHATSAPP',
             type: KINDS[reminder.kind].type,
             template: 'whatsapp-by-staff',

@@ -6,14 +6,41 @@ import {
   type CreateCustomerResponse,
   createCustomerSchema,
 } from '@gearva/contracts';
-import { Button, Card, Field, Input, Textarea } from '@gearva/ui';
+import { Button, Card, Field, Input, Select, Textarea } from '@gearva/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { useForm } from 'react-hook-form';
+import { type UseFormRegisterReturn, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { ApiErrorAlert } from '@/components/api-error';
+import { useStaff } from '@/features/auth/use-staff';
+import { useBranches } from '@/features/branches/use-branches';
 import { useRouter } from '@/i18n/navigation';
 import { apiPost } from '@/lib/api';
+
+/**
+ * Step 7.17 (flow.md 1.1): which branch the customer is added to, for people of all
+ * branches in a garage with more than one. Left alone, it is the main branch.
+ */
+function BranchField({ field }: { field: UseFormRegisterReturn }) {
+  const t = useTranslations('customers');
+  const branches = useBranches();
+  const active = branches.data?.items.filter((b) => b.isActive) ?? [];
+  if (active.length < 2) return null;
+  return (
+    <Field label={t('branch')} hint={t('branchHint')}>
+      <Select {...field}>
+        <option value="">{t('branchMain')}</option>
+        {active
+          .filter((b) => !b.isMain)
+          .map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name} ({b.code})
+            </option>
+          ))}
+      </Select>
+    </Field>
+  );
+}
 
 /**
  * flow.md 3.1: name and phone, and an optional email for reminders (flow.md 9). A phone
@@ -23,6 +50,7 @@ export function NewCustomerForm({ phone = '' }: { phone?: string }) {
   const t = useTranslations('customers');
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { data: me } = useStaff();
   const form = useForm<z.input<typeof createCustomerSchema>, unknown, CreateCustomerInput>({
     resolver: zodResolver(createCustomerSchema),
     defaultValues: { name: '', phone, email: '', notes: '' },
@@ -82,6 +110,10 @@ export function NewCustomerForm({ phone = '' }: { phone?: string }) {
               {...form.register('email')}
             />
           </Field>
+          {/* mechanics and receptionists always have one branch, and so do some managers */}
+          {me && me.branchId === null && (
+            <BranchField field={form.register('branchId', { setValueAs: (v) => v || undefined })} />
+          )}
           <Field label={t('notes')} error={errors.notes && t('invalid.notes')}>
             <Textarea rows={2} {...form.register('notes')} />
           </Field>

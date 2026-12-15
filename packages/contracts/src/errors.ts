@@ -37,6 +37,8 @@ export const ERROR_CODES = {
   MAIN_BRANCH_REQUIRED: 'MAIN_BRANCH_REQUIRED',
   /** A car with this plate already exists in the garage; details.vehicle is that car. */
   VEHICLE_PLATE_EXISTS: 'VEHICLE_PLATE_EXISTS',
+  // the plate belongs to a customer of another branch; says nothing about them (step 7.17)
+  VEHICLE_PLATE_OTHER_BRANCH: 'VEHICLE_PLATE_OTHER_BRANCH',
   /** An odometer lower than the last one or a jump over 5,000 km/day must be confirmed. */
   ODOMETER_CONFIRMATION_REQUIRED: 'ODOMETER_CONFIRMATION_REQUIRED',
   VISIT_ALREADY_FINISHED: 'VISIT_ALREADY_FINISHED',

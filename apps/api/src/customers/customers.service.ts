@@ -14,6 +14,7 @@ import {
 import { type Notification, Prisma, type TenantTx } from '@gearva/database';
 import { AuditService } from '../audit/audit.service';
 import { newAccessLink } from '../auth/access-links';
+import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { AppException } from '../common/errors/app-exception';
 import { paginated, toSkipTake } from '../common/pagination';
@@ -21,6 +22,7 @@ import { ENV, type Env } from '../config/env';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
 import { carStatuses, worstStatus } from '../vehicles/car-status';
+import { customerInBranch, linkToBranch, messageBranch } from './branch-scope';
 import { toCustomerSummary, toVehicleItem } from './mappers';
 
 export function customerNotFound(): AppException {
@@ -41,6 +43,7 @@ type InviteOutcome = 'INVITED' | 'ALREADY_ACTIVE' | 'EMAIL_USED';
  * A garage's customers (flow.md 3.1, database.md 4.3). The phone belongs to the global
  * owner, reached only through find_or_create_owner() and the linked-only read policy
  * (database.md 6.6); everything else is the garage's own data, always through TenantDb.
+ * Staff of one branch reach only that branch's customers (flow.md 1.1, branch-scope.ts).
  */
 @Injectable()
 export class CustomersService {
@@ -52,7 +55,13 @@ export class CustomersService {
     private readonly audit: AuditService,
     @Inject(ENV) private readonly env: Env,
     private readonly systemSettings: SystemSettingsService,
+    private readonly context: RequestContext,
   ) {}
+
+  /** The branch the acting person is bound to; null sees every branch. */
+  private get ownBranchId(): string | null {
+    return this.context.actor?.branchId ?? null;
+  }
 
   /**
    * flow.md 3.1: find or create the owner by phone, then link them to this garage. A
@@ -109,7 +118,13 @@ export class CustomersService {
           ],
         }
       : {};
-    const where: Prisma.GarageCustomerWhereInput = { garageId, deletedAt: null, ...filter };
+    const branchId = this.ownBranchId;
+    const where: Prisma.GarageCustomerWhereInput = {
+      garageId,
+      deletedAt: null,
+      ...customerInBranch(branchId),
+      ...filter,
+    };
     const { defaultDailyKm } = await this.systemSettings.get();
     const [rows, total, statuses] = await this.db.run(async (tx) => {
       const found = await tx.garageCustomer.findMany({
@@ -123,7 +138,11 @@ export class CustomersService {
       });
       const counted = await tx.garageCustomer.count({ where });
       const cars = found.flatMap((c) => c.vehicles);
-      return [found, counted, await carStatuses(tx, garageId, cars, defaultDailyKm)] as const;
+      return [
+        found,
+        counted,
+        await carStatuses(tx, garageId, cars, defaultDailyKm, branchId),
+      ] as const;
     });
     const items = rows.map((c): CustomerListItem => ({
       ...toCustomerSummary(c),
@@ -150,7 +169,12 @@ export class CustomersService {
     const garageId = this.db.garageId;
     await this.db.run(async (tx) => {
       const current = await tx.garageCustomer.findFirst({
-        where: { id: customerId, garageId, deletedAt: null },
+        where: {
+          id: customerId,
+          garageId,
+          deletedAt: null,
+          ...customerInBranch(this.ownBranchId),
+        },
       });
       if (!current) throw customerNotFound();
       await tx.garageCustomer.update({
@@ -177,7 +201,12 @@ export class CustomersService {
     const garageId = this.db.garageId;
     const invite = await this.db.run(async (tx) => {
       const customer = await tx.garageCustomer.findFirst({
-        where: { id: customerId, garageId, deletedAt: null },
+        where: {
+          id: customerId,
+          garageId,
+          deletedAt: null,
+          ...customerInBranch(this.ownBranchId),
+        },
         include: { owner: true, garage: { select: { name: true } } },
       });
       if (!customer) throw customerNotFound();
@@ -218,6 +247,7 @@ export class CustomersService {
       const { notification } = await this.notifications.record(tx, {
         garageId,
         ownerId: customer.ownerId,
+        branchId: await messageBranch(tx, garageId, customer.id, this.ownBranchId),
         channel: 'EMAIL',
         type: 'INVITE',
         template: 'owner-invite',
@@ -250,6 +280,7 @@ export class CustomersService {
       where: { id: garageId },
       select: { name: true, defaultLocale: true },
     });
+    const chosen = await this.branchFor(tx, input.branchId);
     const locale = garage.defaultLocale === 'en' ? 'en' : 'ar';
     // The owner's name and locale are used only when the phone is new (flow.md 3.1).
     const [row] = await tx.$queryRaw<{ id: string }[]>`
@@ -265,6 +296,10 @@ export class CustomersService {
       if (existing.deletedAt) {
         await tx.garageCustomer.update({ where: { id: existing.id }, data: { deletedAt: null } });
       }
+      // Known from another branch: now a customer of this one too, never a duplicate.
+      if (chosen) {
+        await linkToBranch(tx, { garageId, garageCustomerId: existing.id, branchId: chosen });
+      }
       return { customerId: existing.id, created: false, invite: null };
     }
 
@@ -277,11 +312,15 @@ export class CustomersService {
         email: input.email ?? null,
       },
     });
+    const branchId =
+      chosen ?? (await tx.branch.findFirstOrThrow({ where: { garageId, isMain: true } })).id;
+    await linkToBranch(tx, { garageId, garageCustomerId: customer.id, branchId });
     // flow.md 3.1 step 5: invite the customer to the owner app. Staff do not enter an
     // email, so it waits for WhatsApp: the row is stored and logged as SKIPPED.
     const { notification } = await this.notifications.record(tx, {
       garageId,
       ownerId,
+      branchId,
       channel: 'WHATSAPP',
       type: 'INVITE',
       template: 'customer-app-invite',
@@ -295,11 +334,43 @@ export class CustomersService {
     return { customerId: customer.id, created: true, invite: notification };
   }
 
+  /** Staff of one branch always use it; the others may choose one (null = not chosen). */
+  private async branchFor(tx: TenantTx, requested: string | undefined): Promise<string | null> {
+    const own = this.ownBranchId;
+    if (own && requested && requested !== own) {
+      throw new AppException(
+        HttpStatus.FORBIDDEN,
+        ERROR_CODES.FORBIDDEN,
+        'You can only add customers to your own branch',
+      );
+    }
+    if (own || !requested) return own;
+    const branch = await tx.branch.findFirst({
+      where: { id: requested, garageId: this.db.garageId },
+    });
+    if (!branch) {
+      throw new AppException(HttpStatus.NOT_FOUND, ERROR_CODES.NOT_FOUND, 'Branch not found');
+    }
+    if (!branch.isActive) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        ERROR_CODES.BRANCH_INACTIVE,
+        'This branch is deactivated',
+      );
+    }
+    return branch.id;
+  }
+
   private async load(customerId: string): Promise<CustomerDetail> {
     const garageId = this.db.garageId;
     const customer = await this.db.run((tx) =>
       tx.garageCustomer.findFirst({
-        where: { id: customerId, garageId, deletedAt: null },
+        where: {
+          id: customerId,
+          garageId,
+          deletedAt: null,
+          ...customerInBranch(this.ownBranchId),
+        },
         include: {
           owner: true,
           vehicles: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },

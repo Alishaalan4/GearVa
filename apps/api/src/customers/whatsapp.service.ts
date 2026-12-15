@@ -17,6 +17,7 @@ import {
   whatsappMessageText,
 } from '../notifications/templates/whatsapp-messages';
 import { localeOf } from '../reminders/reminders.service';
+import { customerInBranch, messageBranch } from './branch-scope';
 import { customerNotFound } from './customers.service';
 
 /** How each ready message is filed in the notification log. */
@@ -76,12 +77,15 @@ export class WhatsappService {
   async sent(customerId: string, input: WhatsappSentInput): Promise<WhatsappSentResponse> {
     const garageId = this.db.garageId;
     const notificationId = await this.db.run(async (tx) => {
-      const { customer, available } = await this.load(tx, customerId, input.visitId);
+      const { customer, available, visitBranchId } = await this.load(tx, customerId, input.visitId);
       if (!available.includes(input.template)) throw templateNotAvailable();
       const log = LOG[input.template];
       const row = await tx.notification.create({
         data: {
           garageId,
+          branchId:
+            visitBranchId ??
+            (await messageBranch(tx, garageId, customer.id, this.context.actor?.branchId)),
           channel: 'WHATSAPP',
           type: log.type,
           template: log.template,
@@ -105,20 +109,29 @@ export class WhatsappService {
   /** The customer, the visit's car and invoice, what they owe, and the templates that fit. */
   private async load(tx: TenantTx, customerId: string, visitId?: string) {
     const garageId = this.db.garageId;
+    // Staff of one branch: its customers, its visits and what they owe there (flow.md 1.1).
+    const branchId = this.context.actor?.branchId;
     const customer = await tx.garageCustomer.findFirst({
-      where: { id: customerId, garageId, deletedAt: null },
+      where: { id: customerId, garageId, deletedAt: null, ...customerInBranch(branchId) },
       include: { owner: true, garage: { select: { name: true } } },
     });
     if (!customer) throw customerNotFound();
 
     let car: WhatsappMessageData['car'] = null;
     let invoice: WhatsappMessageData['invoice'] = null;
+    let visitBranchId: string | null = null;
     if (visitId) {
       const visit = await tx.visit.findFirst({
-        where: { id: visitId, garageId, garageCustomerId: customer.id },
+        where: {
+          id: visitId,
+          garageId,
+          garageCustomerId: customer.id,
+          ...(branchId ? { branchId } : {}),
+        },
         include: { vehicle: true },
       });
       if (!visit) throw visitNotFound();
+      visitBranchId = visit.branchId;
       car = { vehicle: `${visit.vehicle.make} ${visit.vehicle.model}`, plate: visit.vehicle.plate };
       const found = await tx.invoice.findFirst({
         where: { garageId, visitId: visit.id, status: { not: 'CANCELLED' } },
@@ -132,8 +145,7 @@ export class WhatsappService {
       }
     }
 
-    // What they owe, as the debts list counts it (staff of one branch see that branch).
-    const branchId = this.context.actor?.branchId;
+    // What they owe, as the debts list counts it.
     const owed = await tx.invoice.aggregate({
       where: {
         garageId,
@@ -160,6 +172,6 @@ export class WhatsappService {
       invoice,
       owedCents,
     };
-    return { customer, data, available };
+    return { customer, data, available, visitBranchId };
   }
 }

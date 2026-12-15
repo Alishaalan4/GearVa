@@ -17,6 +17,7 @@ import { AuditService } from '../audit/audit.service';
 import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { AppException } from '../common/errors/app-exception';
+import { customerInBranch, linkToBranch } from '../customers/branch-scope';
 import { toCustomerSummary, toVehicleItem } from '../customers/mappers';
 import { InvoicesService, toInvoiceSummary } from '../invoices/invoices.service';
 import { InvoicePdfService } from '../invoices/pdf/invoice-pdf.service';
@@ -199,10 +200,17 @@ export class VisitsService {
     if (!actor?.id) throw new Error('A visit needs a signed-in staff member');
 
     const vehicle = await tx.vehicle.findFirst({
-      where: { id: input.vehicleId, garageId, deletedAt: null },
+      where: {
+        id: input.vehicleId,
+        garageId,
+        deletedAt: null,
+        customer: customerInBranch(actor.branchId),
+      },
     });
     if (!vehicle) throw vehicleNotFound();
-    const branchId = await this.branchFor(tx, input.branchId);
+    const branchId = await this.branchFor(tx, input.branchId, vehicle.garageCustomerId);
+    // A visit makes them this branch's customer too (flow.md 1.1).
+    await linkToBranch(tx, { garageId, garageCustomerId: vehicle.garageCustomerId, branchId });
 
     const now = new Date();
     const newKm = toKm(input.odometer, vehicle.distanceUnit);
@@ -261,8 +269,15 @@ export class VisitsService {
     };
   }
 
-  /** Staff of one branch always use it; owners and managers choose, default the main one. */
-  private async branchFor(tx: TenantTx, requested: string | undefined): Promise<string> {
+  /**
+   * Staff of one branch always use it; owners and managers choose. Not chosen: the
+   * customer's branch when they have only one and it is open, else the main one (step 7.17).
+   */
+  private async branchFor(
+    tx: TenantTx,
+    requested: string | undefined,
+    garageCustomerId: string,
+  ): Promise<string> {
     const garageId = this.db.garageId;
     const own = this.context.actor?.branchId ?? null;
     if (own && requested && requested !== own) {
@@ -271,6 +286,14 @@ export class VisitsService {
         ERROR_CODES.FORBIDDEN,
         'You can only record visits in your own branch',
       );
+    }
+    if (!own && !requested) {
+      const links = await tx.customerBranch.findMany({
+        where: { garageId, garageCustomerId },
+        select: { branch: { select: { id: true, isActive: true } } },
+        take: 2,
+      });
+      if (links.length === 1 && links[0]?.branch.isActive) return links[0].branch.id;
     }
     const branch = await tx.branch.findFirst({
       where: own || requested ? { id: own ?? requested, garageId } : { garageId, isMain: true },
@@ -326,6 +349,7 @@ export class VisitsService {
     const { notification } = await this.notifications.record(tx, {
       garageId: visit.garageId,
       ownerId: visit.ownerId,
+      branchId: visit.branchId,
       channel: 'WHATSAPP',
       type: 'CAR_READY',
       template: 'car-ready',

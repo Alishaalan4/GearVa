@@ -32,6 +32,8 @@ export interface NewNotification {
   dedupeKey: string;
   userId?: string;
   ownerId?: string;
+  /** the branch it is about; none = only staff of all branches see it in the log */
+  branchId?: string | null;
   refType?: string;
   refId?: string;
 }

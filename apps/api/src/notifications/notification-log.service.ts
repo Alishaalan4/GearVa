@@ -1,21 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import type { NotificationLogItem, NotificationLogQuery, Paginated } from '@gearva/contracts';
 import type { Prisma } from '@gearva/database';
+import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { paginated, toSkipTake } from '../common/pagination';
 
 /**
  * The notification log (flow.md 9.4): what was sent, on which channel, to whom, and the
  * outcome. Never `payload`: an invite's payload holds a sign-in link (database.md 4.6).
+ * A manager of one branch sees only that branch's messages (flow.md 1.1).
  */
 @Injectable()
 export class NotificationLogService {
-  constructor(private readonly db: TenantDb) {}
+  constructor(
+    private readonly db: TenantDb,
+    private readonly context: RequestContext,
+  ) {}
 
   async list(query: NotificationLogQuery): Promise<Paginated<NotificationLogItem>> {
     const garageId = this.db.garageId;
+    const branchId = this.context.actor?.branchId;
     const where: Prisma.NotificationWhereInput = {
       garageId,
+      ...(branchId ? { branchId } : {}),
       status: query.status,
       channel: query.channel,
     };

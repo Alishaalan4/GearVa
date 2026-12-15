@@ -22,9 +22,11 @@ import {
   toKm,
 } from '@gearva/contracts';
 import type { Prisma, ServiceRecord, ServiceType, TenantTx, User, Vehicle } from '@gearva/database';
+import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { AppException } from '../common/errors/app-exception';
 import { paginated, toSkipTake } from '../common/pagination';
+import { customerInBranch } from '../customers/branch-scope';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
 import { SuggestionsService } from '../suggestions/suggestions.service';
 import { ServiceTypesService, toServiceTypeItem } from './service-types.service';
@@ -103,6 +105,7 @@ export class RecordsService {
     private readonly types: ServiceTypesService,
     private readonly suggestions: SuggestionsService,
     private readonly systemSettings: SystemSettingsService,
+    private readonly context: RequestContext,
   ) {}
 
   /** Saves service lines, with their next due values, reminders and suggestions. */
@@ -274,9 +277,10 @@ export class RecordsService {
   async prefill(vehicleId: string, serviceTypeId: string): Promise<PrefillResponse> {
     const garageId = this.db.garageId;
     const { defaultDailyKm } = await this.systemSettings.get();
+    const branchId = this.context.actor?.branchId;
     return this.db.run(async (tx) => {
       const vehicle = await tx.vehicle.findFirst({
-        where: { id: vehicleId, garageId, deletedAt: null },
+        where: { id: vehicleId, garageId, deletedAt: null, customer: customerInBranch(branchId) },
       });
       if (!vehicle) throw vehicleNotFound();
       const { effective } = await this.types.resolve(tx, garageId, serviceTypeId);
@@ -289,7 +293,12 @@ export class RecordsService {
         select: { defaultDailyKm: true },
       });
       const last = await tx.serviceRecord.findFirst({
-        where: { garageId, vehicleId, serviceType: { code: effective.code } },
+        where: {
+          garageId,
+          vehicleId,
+          serviceType: { code: effective.code },
+          ...(branchId ? { branchId } : {}),
+        },
         orderBy: [{ performedAt: 'desc' }, { createdAt: 'desc' }],
       });
 
@@ -325,16 +334,20 @@ export class RecordsService {
     });
   }
 
-  /** The service history timeline of a car, newest first (database.md 8). */
+  /**
+   * The service history timeline of a car, newest first (database.md 8). Staff of one
+   * branch see only what that branch did (flow.md 1.1).
+   */
   async history(vehicleId: string, query: PaginationQuery): Promise<Paginated<HistoryItem>> {
     const garageId = this.db.garageId;
+    const branchId = this.context.actor?.branchId;
     const [rows, total] = await this.db.run(async (tx) => {
       const vehicle = await tx.vehicle.findFirst({
-        where: { id: vehicleId, garageId, deletedAt: null },
+        where: { id: vehicleId, garageId, deletedAt: null, customer: customerInBranch(branchId) },
         select: { id: true },
       });
       if (!vehicle) throw vehicleNotFound();
-      const where = { garageId, vehicleId };
+      const where = { garageId, vehicleId, ...(branchId ? { branchId } : {}) };
       return [
         await tx.serviceRecord.findMany({
           where,

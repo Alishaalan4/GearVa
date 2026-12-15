@@ -161,6 +161,10 @@ async function add(db: PrismaClient, garageId: string, staffId: string): Promise
           update: { deletedAt: null, name: c.name, notes: MARK },
           create: { garageId, ownerId: owner.id, name: c.name, notes: MARK },
         });
+        await tx.customerBranch.createMany({
+          data: [{ garageId, garageCustomerId: gc.id, branchId: branch.id }],
+          skipDuplicates: true,
+        });
         customer = { id: gc.id, ownerId: owner.id };
         customerOf.set(c.phone, customer);
       }

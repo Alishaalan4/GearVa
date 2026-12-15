@@ -72,8 +72,9 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.12 Search lists every car with its status (Overdue, Due soon, OK) | Done | 21382b0 |
 | 7 | 7.13 Customers list with plates and status | Done | 0463acf |
 | 7 | 7.14 Reminders: due soon or overdue, with Write a message | Done | 9f86a11 |
-| 7 | 7.15 Eye button on password boxes | Written, awaiting push | |
-| 7 | 7.16 Script to change an owner app login email | Written, awaiting push | |
+| 7 | 7.15 Eye button on password boxes | Done | e283610 |
+| 7 | 7.16 Script to change an owner app login email | Done | 6a911fa |
+| 7 | 7.17 Branches: staff of a branch see only its customers | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2817,7 +2818,7 @@ User request: an eye on password fields to see what was typed. A shared `Passwor
 
 **Verified:** lint and typecheck (ui, garage-web, admin), format. Visual check by the user with `npm run dev`.
 
-**Commit:** _(pending)_ "Step 7.15: eye button to show passwords"
+**Commit:** e283610 "Step 7.15: eye button to show passwords"
 
 ---
 
@@ -2835,6 +2836,32 @@ User request: change the login email of the review owner account (made for Apple
 
 **Verified:** lint and typecheck (database), format; on the local database: the dry run, a real change (1 garage contact email followed, audit row written), the "no owner app account" error for the old email afterwards, and the change back.
 
-**Commit:** _(pending)_ "Step 7.16: script to change an owner app login email"
+**Commit:** 6a911fa "Step 7.16: script to change an owner app login email"
+
+---
+
+## 7.17 Branches: staff of a branch see only its customers (2026-12-15)
+
+**Summary**
+Bug reported by the user: a manager of branch 2 saw the main branch's customers. Visits, invoices, debts and revenue were scoped to the branch; customers, cars, search, reminders, service history and the message log were not (only to the garage). User decision: every branch sees only its own data, even for a car that visited both. flow.md 1.1 has the rules.
+- **Database:** `customer_branches` (a customer belongs to the branches where they were added or visited) and `notifications.branchId`. The migration fills both for existing data: visits, then who added the customer (audit log), else the main branch. It lifts FORCE row security for those statements only, inside its transaction.
+- **API:** `branch-scope.ts`, applied to customers, cars, search, history, prefill, opening a visit, WhatsApp messages, app invite, reminders and the message log. Another branch's record answers `NOT_FOUND`. A phone known at another branch is linked, not duplicated; a plate of another branch is refused without naming its customer (`VEHICLE_PLATE_OTHER_BRANCH`). `POST /v1/customers` takes an optional `branchId` for people of all branches. A visit they record without a branch goes to the customer's only branch, else the main one (before: always the main one).
+- **Web:** a Branch choice on New customer (people of all branches, garages with 2 or more branches); clearer hint in Staff.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/database/prisma/migrations/20261215120000_customer_branches`, `schema.prisma`, `src/tenant-tables.ts`, `src/scripts/demo-cars.ts` | The table, the column, the fill-in |
+| `packages/contracts/src/customers.ts`, `errors.ts` | `branchId`, `VEHICLE_PLATE_OTHER_BRANCH` |
+| `apps/api/src/customers/branch-scope.ts` (new), `customers.service.ts`, `search.service.ts`, `whatsapp.service.ts` | Branch scope |
+| `apps/api/src/vehicles/*`, `maintenance/records.service.ts`, `visits/visits.service.ts`, `reminders/*`, `notifications/*` | Branch scope |
+| `apps/garage-web/features/customers/new-customer-form.tsx`, `messages/en.json`, `ar.json` | Branch choice, texts |
+| `apps/api/test/branches.spec.ts` (new) | 14 tests |
+
+**Doc changes:** flow.md 1 (matrix), new 1.1, 4 (visit branch, history); database.md 2, 4.3, 4.6, 7.
+
+**Verified:** all API tests (394) and database tests (31) pass; lint, typecheck, format. The migration was run on a copy of the local database (7 customers, all linked) and of the test database with two-branch garages (175 customers, all linked, every visited branch present). The screens are to be checked by the user.
+
+**Commit:** _(pending)_ "Step 7.17: each branch sees only its own customers"
 
 ---

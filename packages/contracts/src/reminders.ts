@@ -236,11 +236,11 @@ export interface ReminderAttentionItem {
     distanceUnit: DistanceUnit;
   };
   serviceName: { en: string; ar: string };
-  /** in the car's unit */
+  /** always km (convert with fromKm for display) */
   dueKm: number | null;
   /** YYYY-MM-DD */
   dueDate: string | null;
-  /** in the car's unit */
+  /** always km */
   estimatedKm: number;
   /**
    * The round to count when staff send it on WhatsApp: due now, and email has not

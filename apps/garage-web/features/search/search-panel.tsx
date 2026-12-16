@@ -90,7 +90,7 @@ export function SearchPanel() {
                       <p className="font-mono text-lg font-bold" dir="ltr">
                         {r.vehicle.plate}
                       </p>
-                      <p className="truncate text-sm text-soft-ink">
+                      <p className="truncate text-sm text-soft-ink" dir="auto">
                         {r.vehicle.make} {r.vehicle.model}
                         {r.vehicle.year ? ` ${r.vehicle.year}` : ''} · {r.customer.name}
                       </p>

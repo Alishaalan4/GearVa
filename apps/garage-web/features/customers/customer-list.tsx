@@ -112,11 +112,15 @@ export function CustomerList() {
                 className="flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 hover:border-ink"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-bold">{c.name}</p>
+                  <p className="truncate font-bold" dir="auto">
+                    {c.name}
+                  </p>
                   <p className="text-sm text-soft-ink sm:truncate">
                     <span dir="ltr">{c.phone ?? c.email}</span> ·{' '}
                     {c.plates.length > 0 ? (
-                      <span dir="ltr">{c.plates.join(', ')}</span>
+                      <span dir="ltr">
+                        {c.plates.map((p) => p.replaceAll(' ', '\u00a0')).join(', ')}
+                      </span>
                     ) : (
                       t('noCar')
                     )}

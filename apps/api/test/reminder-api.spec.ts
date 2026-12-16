@@ -267,6 +267,16 @@ describe('Reminder API', () => {
       expect(item?.message.text).toContain('Kia Rio');
     });
 
+    it('sends km for a car in miles too; its message says miles', async () => {
+      const { reminderId } = await dueCar();
+      const { vehicleId } = await platform.reminder.findUniqueOrThrow({
+        where: { id: reminderId },
+      });
+      await platform.vehicle.update({ where: { id: vehicleId }, data: { distanceUnit: 'MI' } });
+      const item = (await attention()).find((i) => i.reminderId === reminderId);
+      expect(item).toMatchObject({ dueKm: 50_400, vehicle: { distanceUnit: 'MI' } });
+    });
+
     it('a round sent on WhatsApp is counted; the car stays listed with nothing to count', async () => {
       const { reminderId } = await dueCar();
       await as(receptionist)

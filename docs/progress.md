@@ -86,7 +86,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.25 Send an invoice by WhatsApp | Done | b494288 |
 | 7 | 7.26 Messages and reminders by WhatsApp, app or email | Done | 46dbe55 |
 | 7 | 7.27 Send an offer to the customers; offers per branch | Done | eb8060b |
-| 7 | 7.28 Admin: services of one garage, no km setting, messages by WhatsApp | Written, awaiting push | |
+| 7 | 7.28 Admin: services of one garage, no km setting, messages by WhatsApp | Done | 6841b04 |
+| 7 | 7.29 Full test of every role and branch, live; fixes | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3166,6 +3167,33 @@ User requests for the admin app.
 
 **Verified:** all 465 API tests pass; lint, typecheck, format, builds. The built apps in a browser: a service added in the admin and its button in the garage app, the Reminders card, a message opened on WhatsApp and marked, phone width, Arabic.
 
-**Commit:** _(pending)_ "Step 7.28: services of one garage, fixed 500 km, admin messages by WhatsApp"
+**Commit:** 6841b04 "Step 7.28: services of one garage, fixed 500 km, admin messages by WhatsApp"
+
+---
+
+## 7.29 Full test of every role and branch, live; fixes (2026-12-16)
+
+**Summary**
+User request: test everything, step by step, on the live garage "Shaalan". The list and the results are in `docs/test-checklist.md`.
+- Roles, daily work, branches, the owner app API, messages, reminders and offers: 316 checks by script, all passed. 322 live page views (5 roles, English and Arabic, computer and phone) and 48 admin page views on the local build: no broken page.
+- **Fixed: wrong distance on the Reminders page for cars in miles.** The next service was converted twice (50,200 mi showed as 31,193 mi). When it was due, and the message to the customer, were right. The API now sends km there too, as everywhere.
+- Fixed on Arabic pages: a long customer or car name was cut at its start; phones, plates and invoice numbers sat on the wrong side; "x 4.5" stuck to the service name; a plate broke over two lines.
+- Fixed on a phone: the button on the Reminders page ran over the card's edge.
+- The three test staff are switched off. The test customer "TEST Day 15509" and two test offers (off) stay in the garage. No offer was sent.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `apps/api/src/reminders/reminder-list.service.ts`, `packages/contracts/src/reminders.ts` | km in the attention list |
+| `apps/api/test/reminder-api.spec.ts` | 1 new test |
+| `packages/ui/src/theme.css` | One rule for left-to-right text in Arabic pages |
+| `apps/garage-web/features`: search, customers, reminders, revenue, invoices, visits | The layout fixes |
+| `docs/test-checklist.md` (new) | The checklist |
+
+**Doc changes:** test-checklist.md (new); flow.md 9.8 (km in the list).
+
+**Verified:** all 466 API tests and 39 database tests pass; lint, typecheck, format, builds. The fixes in a browser on the built app: a miles car, Arabic, phone width. Not checked here: the live admin, a real offer send, WhatsApp and push on a real phone (section 2 of the checklist).
+
+**Commit:** _(pending)_ "Step 7.29: full test, miles on reminders, Arabic layout fixes"
 
 ---

@@ -88,3 +88,15 @@
   --color-sidebar: #101a19;
   --color-sidebar-ink: #c9d1cf;
 }
+
+/* Phones, plates, emails and car names keep their own direction in an Arabic page, but sit on
+   the page's side; a long name is cut at its end, not at its start. */
+@layer base {
+  [dir='rtl'] :is(p, h1, h2, h3)[dir='ltr'],
+  [dir='rtl'] .truncate[dir='auto'] {
+    text-align: right;
+  }
+  [dir='ltr'] .truncate[dir='auto'] {
+    text-align: left;
+  }
+}

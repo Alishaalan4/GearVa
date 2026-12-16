@@ -298,6 +298,7 @@ function FullRevenue({ ownBranchId }: { ownBranchId: string | null }) {
                           <Link
                             href={`/customers/${c.customerId}`}
                             className="block truncate font-semibold hover:underline"
+                            dir="auto"
                           >
                             {c.name}
                           </Link>

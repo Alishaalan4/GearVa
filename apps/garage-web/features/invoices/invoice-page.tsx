@@ -181,10 +181,9 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           {inv.items.map((item) => (
             <li key={item.id} className="flex flex-wrap justify-between gap-2 py-3">
               <span className="font-medium">
-                {lineName(item)}
+                {lineName(item)}{' '}
                 {item.quantity !== '1.00' && (
                   <span className="text-muted" dir="ltr">
-                    {' '}
                     × {Number(item.quantity)}
                   </span>
                 )}

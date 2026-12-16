@@ -9,7 +9,6 @@ import {
   type SendReminderMessageInput,
   type SentMessage,
   dailyKmFor,
-  fromKm,
 } from '@gearva/contracts';
 import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
@@ -106,7 +105,6 @@ export class ReminderListService {
     const lastSent = await this.lastSent(shown);
     const items = shown.map((o): ReminderAttentionItem => {
       const { reminder, vehicle, customer } = o;
-      const unit = vehicle.distanceUnit;
       const custom = reminder.sourceRecord.customName;
       const dueKm = reminder.kind === 'SERVICE_DUE' ? reminder.nextDueKm : null;
       return {
@@ -119,14 +117,14 @@ export class ReminderListService {
           plate: vehicle.plate,
           make: vehicle.make,
           model: vehicle.model,
-          distanceUnit: unit,
+          distanceUnit: vehicle.distanceUnit,
         },
         serviceName: custom
           ? { en: custom, ar: custom }
           : { en: reminder.serviceType?.nameEn ?? '', ar: reminder.serviceType?.nameAr ?? '' },
-        dueKm: dueKm === null ? null : Math.round(fromKm(dueKm, unit)),
+        dueKm,
         dueDate: fromDbDate(reminder.nextDueDate),
-        estimatedKm: Math.round(fromKm(o.estimatedKm, unit)),
+        estimatedKm: o.estimatedKm,
         round: toSend.has(reminder.id) ? o.round : null,
         emailFailed: toSend.has(reminder.id) && Boolean(customer.email),
         lastNotifiedAt: lastSent.get(reminder.id)?.toISOString() ?? null,

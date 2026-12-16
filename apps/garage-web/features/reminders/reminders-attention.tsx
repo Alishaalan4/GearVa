@@ -120,7 +120,7 @@ function AttentionRow({ item }: { item: ReminderAttentionItem }) {
             </p>
           )}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
           {item.emailFailed && <Pill tone="bad">{t('emailFailed')}</Pill>}
           {item.round !== null && (
             <Pill tone="soft">

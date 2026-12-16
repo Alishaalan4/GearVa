@@ -91,10 +91,9 @@ export function VisitPage({ visitId, startFinish }: { visitId: string; startFini
             <li key={r.id} className="py-3">
               <div className="flex flex-wrap justify-between gap-2">
                 <span className="font-medium">
-                  {r.customName ?? (locale === 'ar' ? r.serviceType.nameAr : r.serviceType.nameEn)}
+                  {r.customName ?? (locale === 'ar' ? r.serviceType.nameAr : r.serviceType.nameEn)}{' '}
                   {r.quantity !== '1.00' && (
                     <span className="text-muted" dir="ltr">
-                      {' '}
                       × {Number(r.quantity)}
                     </span>
                   )}

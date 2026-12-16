@@ -4,14 +4,16 @@ import type {
   MarkWhatsappSentResponse,
   Paginated,
   ReminderAttentionItem,
+  SentMessage,
   WhatsappSentResponse,
 } from '@gearva/contracts';
-import { Alert, Button, Pill, Textarea, buttonClass } from '@gearva/ui';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button, Pill, Textarea } from '@gearva/ui';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { ApiErrorAlert } from '@/components/api-error';
 import { Pager } from '@/components/pager';
+import { SendBy } from '@/features/messages/send-by';
 import { CarStatusPill } from '@/features/vehicles/car-status-pill';
 import { Link } from '@/i18n/navigation';
 import { api, apiPost } from '@/lib/api';
@@ -21,8 +23,8 @@ const PAGE_SIZE = 20;
 
 /**
  * Step 7.14 (flow.md 9.7): every customer whose car is due soon or overdue, overdue
- * first. "Write a message" opens the reminder's ready WhatsApp text; opening WhatsApp
- * counts the round when it was waiting for WhatsApp ("To send", flow.md 9.5), otherwise
+ * first. "Write a message" opens the reminder's ready text, sent by WhatsApp, to the owner
+ * app or by email (step 7.26); it counts the round when it was waiting ("To send", flow.md 9.5), otherwise
  * it is only logged.
  */
 export function RemindersAttention() {
@@ -73,26 +75,19 @@ function AttentionRow({ item }: { item: ReminderAttentionItem }) {
   const locale = useLocale();
   const format = useFormatter();
   const distance = useDistance();
-  const queryClient = useQueryClient();
   const [writing, setWriting] = useState(false);
-  const [text, setText] = useState(item.whatsapp?.text ?? '');
+  const [text, setText] = useState(item.message.text);
 
-  // A round waiting for WhatsApp is counted, as "Mark as sent" (9.5); otherwise the
-  // message is logged as a service reminder from the customer (9.7).
-  const sent = useMutation({
-    mutationFn: (): Promise<MarkWhatsappSentResponse | WhatsappSentResponse> =>
-      item.round !== null
-        ? apiPost<MarkWhatsappSentResponse>(`/v1/reminders/${item.reminderId}/whatsapp-sent`, {
-            round: item.round,
-          })
-        : apiPost<WhatsappSentResponse>(`/v1/customers/${item.customer.id}/whatsapp-sent`, {
-            template: 'SERVICE_DUE',
-          }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['reminders-attention'] });
-      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
-    },
-  });
+  // A round still to send is counted, as "Mark as sent" (9.5); otherwise the message is
+  // logged as a service reminder from the customer (9.7).
+  const logWhatsapp = (): Promise<MarkWhatsappSentResponse | WhatsappSentResponse> =>
+    item.round !== null
+      ? apiPost<MarkWhatsappSentResponse>(`/v1/reminders/${item.reminderId}/whatsapp-sent`, {
+          round: item.round,
+        })
+      : apiPost<WhatsappSentResponse>(`/v1/customers/${item.customer.id}/whatsapp-sent`, {
+          template: 'SERVICE_DUE',
+        });
 
   const service = item.serviceName[locale === 'ar' ? 'ar' : 'en'];
   const km = item.dueKm === null ? null : distance(item.dueKm, item.vehicle.distanceUnit);
@@ -101,7 +96,6 @@ function AttentionRow({ item }: { item: ReminderAttentionItem }) {
       ? null
       : format.dateTime(calendarDate(item.dueDate), { dateStyle: 'medium' });
   const next = [km, date].filter(Boolean).join(' · ');
-  const url = `https://wa.me/${item.whatsapp?.phone ?? ''}?text=${encodeURIComponent(text.trim())}`;
 
   return (
     <div className="rounded-xl border border-line px-4 py-3">
@@ -117,6 +111,14 @@ function AttentionRow({ item }: { item: ReminderAttentionItem }) {
             · {item.kind === 'RECOMMENDED_NEXT' ? t('recommended', { service }) : service}
             {next && ` · ${t('next', { value: next })}`}
           </p>
+          {/* so nobody is reminded twice by accident (step 7.26) */}
+          {item.lastNotifiedAt && (
+            <p className="text-xs text-muted">
+              {t('lastSent', {
+                date: format.dateTime(new Date(item.lastNotifiedAt), { dateStyle: 'medium' }),
+              })}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {item.emailFailed && <Pill tone="bad">{t('emailFailed')}</Pill>}
@@ -126,8 +128,7 @@ function AttentionRow({ item }: { item: ReminderAttentionItem }) {
             </Pill>
           )}
           <CarStatusPill status={item.status} />
-          {/* no phone: the email is the only way (step 7.23) */}
-          {item.whatsapp && !writing && (
+          {!writing && (
             <Button type="button" onClick={() => setWriting(true)}>
               {t('write')}
             </Button>
@@ -139,29 +140,25 @@ function AttentionRow({ item }: { item: ReminderAttentionItem }) {
         <div className="mt-3 space-y-3 border-t border-line pt-3">
           <Textarea
             rows={3}
+            maxLength={1000}
+            dir={item.message.locale === 'ar' ? 'rtl' : 'ltr'}
             value={text}
             aria-label={t('message')}
             onChange={(e) => setText(e.target.value)}
           />
-          {sent.isSuccess && <Alert tone="success">{t('opened')}</Alert>}
-          <ApiErrorAlert error={sent.error} />
-          <div className="flex flex-wrap gap-2">
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-disabled={text.trim() === ''}
-              className={`${buttonClass()} ${text.trim() === '' ? 'pointer-events-none opacity-50' : ''}`}
-              onClick={() => {
-                if (!sent.isSuccess) sent.mutate();
-              }}
-            >
-              {t('openWhatsapp')}
-            </a>
-            <Button type="button" variant="secondary" onClick={() => setWriting(false)}>
-              {tCommon('cancel')}
-            </Button>
-          </div>
+          <SendBy
+            to={item.message.to}
+            text={text}
+            onWhatsapp={logWhatsapp}
+            onSend={(sendBy) =>
+              apiPost<SentMessage>(`/v1/reminders/${item.reminderId}/message`, {
+                text,
+                sendBy,
+                ...(item.round === null ? {} : { round: item.round }),
+              })
+            }
+            onCancel={() => setWriting(false)}
+          />
         </div>
       )}
     </div>

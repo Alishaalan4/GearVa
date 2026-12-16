@@ -207,7 +207,7 @@ describe('Branches: each branch sees its own customers (flow.md 1.1)', () => {
     await m.get(`/v1/customers/${mainOnly.customerId}`).expect(404);
     await m.patch(`/v1/customers/${mainOnly.customerId}`, { name: 'Taken' }).expect(404);
     await m.post(`/v1/customers/${mainOnly.customerId}/app-password-reset`).expect(404);
-    await m.get(`/v1/customers/${mainOnly.customerId}/whatsapp`).expect(404);
+    await m.get(`/v1/customers/${mainOnly.customerId}/messages`).expect(404);
     await m
       .post(`/v1/customers/${mainOnly.customerId}/whatsapp-sent`, { template: 'FREE' })
       .expect(404);
@@ -253,7 +253,7 @@ describe('Branches: each branch sees its own customers (flow.md 1.1)', () => {
 
     await as(secondManager).get(`/v1/visits/${mainVisitId}`).expect(404);
     await as(secondManager)
-      .get(`/v1/customers/${shared.customerId}/whatsapp?visitId=${mainVisitId}`)
+      .get(`/v1/customers/${shared.customerId}/messages?visitId=${mainVisitId}`)
       .expect(404);
 
     const prefill = (cookie: string) =>
@@ -345,7 +345,7 @@ describe('Branches: each branch sees its own customers (flow.md 1.1)', () => {
         await as(secondManager)
           .get(`/v1/search?q=${encodeURIComponent(p.phone)}`)
           .expect(200),
-        await as(secondManager).get(`/v1/customers/${p.customerId}/whatsapp`).expect(200),
+        await as(secondManager).get(`/v1/customers/${p.customerId}/messages`).expect(200),
         await as(secondManager).get('/v1/notifications?pageSize=50').expect(200),
       ];
       for (const res of seen) {

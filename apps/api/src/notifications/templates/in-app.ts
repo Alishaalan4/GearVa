@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { Locale } from '../notification-channel';
+import { garageMessageSchema } from './garage-message';
 import { datedSchema, day, serviceDue, serviceSchema } from './reminders';
 
 /** An inbox entry and its push: a short title and one or two sentences (mobile-api.md 6). */
@@ -19,6 +20,11 @@ interface InAppTemplate<T> {
 const template = <T>(t: InAppTemplate<T>): InAppTemplate<unknown> => t as InAppTemplate<unknown>;
 
 const IN_APP_TEMPLATES: Record<string, InAppTemplate<unknown>> = {
+  // Step 7.26: what staff wrote, already in the customer's language.
+  'garage-message': template({
+    schema: garageMessageSchema,
+    render: (d: z.infer<typeof garageMessageSchema>) => ({ title: d.garageName, body: d.text }),
+  }),
   'service-reminder': template({
     schema: serviceSchema,
     render: (d: z.infer<typeof serviceSchema>, locale: Locale) =>

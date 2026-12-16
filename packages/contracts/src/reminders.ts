@@ -1,6 +1,7 @@
 // Reminder rules (flow.md 9.1, 9.3). The constants are the defaults of the admin's
 // system settings (system-settings.ts, step 5.3).
 import { z } from 'zod';
+import type { MessageTo } from './whatsapp';
 import type { DistanceUnit } from './distance';
 import { paginationQuerySchema } from './pagination';
 
@@ -242,11 +243,11 @@ export interface ReminderAttentionItem {
    */
   round: number | null;
   emailFailed: boolean;
-  /** when the last round went out */
+  /** when they last got a reminder for it, by any way, automatic or not (step 7.26) */
   lastNotifiedAt: string | null;
   /** the ready WhatsApp message, in the customer's language; digits-only phone */
-  /** null for a customer without a phone */
-  whatsapp: { phone: string; text: string } | null;
+  /** the reminder's text in the customer's language, and where it can go (step 7.26) */
+  message: { text: string; locale: 'en' | 'ar'; to: MessageTo };
 }
 
 /** POST /v1/reminders/:reminderId/whatsapp-sent: the round shown on the list. */

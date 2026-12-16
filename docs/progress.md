@@ -83,7 +83,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.22 API packages security update | Done | b34765a |
 | 7 | 7.23 Customers sign in by phone or email; no invite; garage reset | Done | c766ba1 |
 | 7 | 7.24 Staff by phone; links by WhatsApp; backup before a push | Done | fffadc7 |
-| 7 | 7.25 Send an invoice by WhatsApp | Written, awaiting push | |
+| 7 | 7.25 Send an invoice by WhatsApp | Done | b494288 |
+| 7 | 7.26 Messages and reminders by WhatsApp, app or email | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3081,6 +3082,32 @@ User request: a button to send the invoice by WhatsApp. User decision: the PDF f
 
 **Verified:** lint, typecheck, format, build. The built app in a browser: on a computer the PDF downloads with the invoice's number, the chat opens on the customer's number, one log row; on a phone (share menu simulated) the menu gets the PDF, closing it logs nothing, sharing logs once; phone width, Arabic. A real phone's share menu is to be checked by the user.
 
-**Commit:** _(pending)_ "Step 7.25: send an invoice by WhatsApp"
+**Commit:** b494288 "Step 7.25: send an invoice by WhatsApp"
+
+---
+
+## 7.26 Messages and reminders by WhatsApp, app or email (2026-12-16)
+
+**Summary**
+User request: from the customer page and the Reminders page, send a message in the owner app and by email too, not only WhatsApp, each chosen by staff.
+- **Send a message** (customer and visit pages) and **Write a message** (Reminders): the same ready texts, then tick WhatsApp, Gearva app, Email, or several; one press sends them all. What does not exist for the customer is off, with the reason.
+- The app gets an inbox entry with a push, opening the car or the invoice; the email carries the garage's phone for an answer. Both go at once, also at night, because staff chose it; they do not count toward the automatic reminders' limit.
+- A reminder on the "To send" list is counted when it goes by any way. The Reminders page shows **Last reminded** for every way, so nobody is reminded twice by accident.
+- Not built here: an offer to all customers (7.27).
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/contracts/src/whatsapp.ts`, `reminders.ts`, `errors.ts` | Messages, where they can go |
+| `apps/api/src/notifications/garage-messages.service.ts`, `templates/garage-message.ts` (new), `templates/in-app.ts`, `index.ts`, `notifications.service.ts` | Sending them |
+| `apps/api/src/customers/whatsapp.service.ts`, `customers.controller.ts`, `reminders/reminder-list.service.ts`, `reminders.controller.ts` | The endpoints |
+| `apps/garage-web/features/messages/send-by.tsx` (new), `customer-message.tsx` (was `customers/whatsapp-message.tsx`), `reminders/reminders-attention.tsx`, `invoices/send-invoice.tsx`, `messages` | The screens |
+| `apps/api/test/messages.spec.ts` (new), tenancy cases | 14 new tests |
+
+**Doc changes:** flow.md 1, 9.7, 9.8; database.md 4.6; mobile-api.md 1.8 (the PDF is built with 7.27).
+
+**Verified:** all API tests pass; lint, typecheck, format, builds. The built app in a browser: one press to WhatsApp, the app and email, the customer's inbox, a reminder to the app only, phone width, Arabic. A push on a real phone waits for a test build of the app.
+
+**Commit:** _(pending)_ "Step 7.26: messages and reminders by WhatsApp, app or email"
 
 ---

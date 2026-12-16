@@ -88,7 +88,11 @@ describe('Customer sign-in by phone or email (step 7.23)', () => {
         .get(`/v1/customers?q=${encodeURIComponent(email)}`)
         .expect(200);
       expect(byList.body.total).toBe(1);
-      const whatsapp = await as(owner).get(`/v1/customers/${first.body.id}/whatsapp`).expect(409);
+      const options = await as(owner).get(`/v1/customers/${first.body.id}/messages`).expect(200);
+      expect(options.body.to).toEqual({ phone: null, app: false, email });
+      const whatsapp = await as(owner)
+        .post(`/v1/customers/${first.body.id}/whatsapp-sent`, { template: 'FREE' })
+        .expect(409);
       expect(whatsapp.body.code).toBe('CUSTOMER_PHONE_REQUIRED');
     });
 
@@ -121,7 +125,7 @@ describe('Customer sign-in by phone or email (step 7.23)', () => {
       const item = list.body.items.find(
         (i: { customer: { id: string } }) => i.customer.id === c.id,
       );
-      expect(item).toMatchObject({ whatsapp: null, customer: { phone: null } });
+      expect(item).toMatchObject({ message: { to: { phone: null } }, customer: { phone: null } });
       await as(owner).get('/v1/debts').expect(200);
       await as(owner).get('/v1/revenue?period=DAY').expect(200);
     });

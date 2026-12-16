@@ -59,7 +59,8 @@
     "CUSTOMER_CONTACT_REQUIRED": "A customer needs a phone number or an email.",
     "PHONE_ALREADY_USED": "This phone number is already used by another account.",
     "STAFF_CONTACT_REQUIRED": "They need a phone number or an email to sign in.",
-    "LINK_CONTACT_MISSING": "Add their phone number or email first (Edit)."
+    "LINK_CONTACT_MISSING": "Add their phone number or email first (Edit).",
+    "MESSAGE_CHANNEL_MISSING": "This customer cannot be reached that way any more. Close this and open it again."
   },
   "nav": {
     "home": "Search",
@@ -549,7 +550,7 @@
     "pageTitle": "Reminders",
     "subtitle": "Customers who are due soon or overdue",
     "automatic": "Automatic on",
-    "automaticText": "Customers with an email get their reminders by email during the day, with follow-ups. The others are marked \"To send\": write them on WhatsApp here.",
+    "automaticText": "Customers with an email get their reminders by email during the day, with follow-ups. Those who use the Gearva app get them there too. Customers without an email are marked \"To send\": write to them here, by WhatsApp or in the app.",
     "empty": "No car is due soon or overdue right now.",
     "toSend": "To send",
     "followUp": "Follow-up {number}",
@@ -558,12 +559,11 @@
     "next": "next {value}",
     "write": "Write a message",
     "message": "Message",
-    "openWhatsapp": "Open in WhatsApp",
-    "opened": "WhatsApp is open with the message. Press send there. Gearva notes that it was sent.",
     "tabs": {
       "due": "Due soon or overdue",
       "log": "Message log"
-    }
+    },
+    "lastSent": "Last reminded {date}"
   },
   "notificationLog": {
     "title": "Messages log",
@@ -999,13 +999,11 @@
     }
   },
   "whatsapp": {
-    "title": "Message on WhatsApp",
-    "intro": "Pick a ready message, change it if you like, and send it from your own WhatsApp.",
+    "title": "Send a message",
+    "intro": "Pick a ready message, change it if you like, and choose how to send it.",
     "start": "Write a message",
     "pick": "Choose a message above.",
     "text": "Message",
-    "send": "Open in WhatsApp",
-    "opened": "WhatsApp is open with the message. Press send there. Gearva notes that it was sent.",
     "written": {
       "en": "Written in English, the customer's language.",
       "ar": "Written in Arabic, the customer's language."
@@ -1017,8 +1015,7 @@
       "SERVICE_DUE": "Service reminder",
       "THANK_YOU": "Thank you",
       "FREE": "My own message"
-    },
-    "needsPhone": "This customer has no phone number. Add it (Edit) to write to them on WhatsApp."
+    }
   },
   "carStatus": {
     "OVERDUE": "Overdue",
@@ -1029,5 +1026,26 @@
   "password": {
     "show": "Show password",
     "hide": "Hide password"
+  },
+  "sendBy": {
+    "title": "Send by",
+    "ways": {
+      "WHATSAPP": "WhatsApp",
+      "APP": "Gearva app",
+      "EMAIL": "Email"
+    },
+    "missing": {
+      "WHATSAPP": "WhatsApp: no phone number. Add it on the customer’s page.",
+      "APP": "Gearva app: this customer does not use it yet.",
+      "EMAIL": "Email: none. Add it on the customer’s page."
+    },
+    "appHint": "It shows in their app, with a notification if they allowed it.",
+    "send": "Send",
+    "sent": "Sent",
+    "done": {
+      "WHATSAPP": "WhatsApp is open: press send there.",
+      "APP": "Sent to their app.",
+      "EMAIL": "The email is on its way."
+    }
   }
 }

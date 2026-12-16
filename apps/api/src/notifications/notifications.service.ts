@@ -172,7 +172,9 @@ export class NotificationsService implements OnApplicationBootstrap {
       return this.finish(notificationId, 'SKIPPED', `No ${notification.channel} channel yet`);
     if (!notification.recipient) return this.finish(notificationId, 'SKIPPED', 'No recipient');
 
-    if (REMINDER_TYPES.includes(notification.type)) {
+    // A message staff send themselves goes now (step 7.26), whatever its type.
+    const automatic = notification.template !== 'garage-message';
+    if (automatic && REMINDER_TYPES.includes(notification.type)) {
       // flow.md 9.3: never at night. A retry or a late job waits for the next morning.
       const system = await this.systemSettings.get();
       const opensAt = nextDaytimeStart(new Date(), timeZone, {
@@ -244,6 +246,7 @@ export class NotificationsService implements OnApplicationBootstrap {
         WHERE "garage_id" = ${garageId}::uuid
           AND "channel" = 'EMAIL' AND "status" = 'SENT'
           AND "type"::text IN (${Prisma.join(REMINDER_TYPES)})
+          AND "template" <> 'garage-message'
           AND "sent_at" >= date_trunc('month', now() AT TIME ZONE ${timeZone}) AT TIME ZONE ${timeZone}`,
     );
     return Number(row?.sent ?? 0) >= cap;

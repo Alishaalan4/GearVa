@@ -1,6 +1,6 @@
 'use client';
 
-import type { InvoiceDetail, WhatsappMessages, WhatsappSentResponse } from '@gearva/contracts';
+import type { CustomerMessages, InvoiceDetail, WhatsappSentResponse } from '@gearva/contracts';
 import { Alert, Button, Textarea, buttonClass } from '@gearva/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
@@ -75,9 +75,9 @@ export function SendInvoice({
     [pdf.data, invoice.number],
   );
   const messages = useQuery({
-    queryKey: ['whatsapp', customerId, invoice.visitId],
+    queryKey: ['customer-messages', customerId, invoice.visitId],
     queryFn: () =>
-      api<WhatsappMessages>(`/v1/customers/${customerId}/whatsapp?visitId=${invoice.visitId}`),
+      api<CustomerMessages>(`/v1/customers/${customerId}/messages?visitId=${invoice.visitId}`),
     enabled: hasPhone,
     refetchOnWindowFocus: false,
   });
@@ -114,8 +114,8 @@ export function SendInvoice({
 
   const text =
     typed ?? messages.data?.messages.find((m) => m.template === 'INVOICE_READY')?.text ?? '';
-  const url = messages.data
-    ? `https://wa.me/${messages.data.phone}?text=${encodeURIComponent(text.trim())}`
+  const url = messages.data?.to.phone
+    ? `https://wa.me/${messages.data.to.phone}?text=${encodeURIComponent(text.trim())}`
     : null;
   const ready = file !== null && url !== null;
 

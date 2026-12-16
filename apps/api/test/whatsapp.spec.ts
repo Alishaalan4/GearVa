@@ -3,7 +3,7 @@
 // Tenant isolation for these endpoints lives in tenancy.spec.ts (README 5.1.6).
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import type { VisitDetail, WhatsappMessages } from '@gearva/contracts';
+import type { CustomerMessages, VisitDetail } from '@gearva/contracts';
 import type { PrismaClient } from '@gearva/database';
 import request from 'supertest';
 import { PlatformDb } from '../src/common/db/platform-db';
@@ -65,9 +65,9 @@ describe('WhatsApp messages', () => {
   const messages = async (customerId: string, visitId?: string, cookie = owner) =>
     (
       await as(cookie)
-        .get(`/v1/customers/${customerId}/whatsapp${visitId ? `?visitId=${visitId}` : ''}`)
+        .get(`/v1/customers/${customerId}/messages${visitId ? `?visitId=${visitId}` : ''}`)
         .expect(200)
-    ).body as WhatsappMessages;
+    ).body as CustomerMessages;
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -92,7 +92,7 @@ describe('WhatsApp messages', () => {
     const { customerId, phone, plate, visitId } = await customerWithVisit(false);
     await platform.owner.update({ where: { phone }, data: { locale: 'ar' } });
     const m = await messages(customerId, visitId);
-    expect(m.phone).toBe(phone.replace(/\D/g, ''));
+    expect(m.to.phone).toBe(phone.replace(/\D/g, ''));
     expect(m.locale).toBe('ar');
     expect(m.messages[0]?.text).toContain('مرحباً Nadim');
     expect(m.messages.map((x) => x.template)).toEqual([
@@ -177,7 +177,7 @@ describe('WhatsApp messages', () => {
       .post(`/v1/customers/${paid.customerId}/whatsapp-sent`, { template: 'CAR_READY' })
       .expect(400);
     await as(owner)
-      .get(`/v1/customers/${paid.customerId}/whatsapp?visitId=${other.visitId}`)
+      .get(`/v1/customers/${paid.customerId}/messages?visitId=${other.visitId}`)
       .expect(404);
     await as(owner)
       .post(`/v1/customers/${paid.customerId}/whatsapp-sent`, {
@@ -191,7 +191,7 @@ describe('WhatsApp messages', () => {
     const { customerId } = await customerWithVisit(false);
     await messages(customerId, undefined, manager);
     await messages(customerId, undefined, receptionist);
-    await as(mechanic).get(`/v1/customers/${customerId}/whatsapp`).expect(403);
+    await as(mechanic).get(`/v1/customers/${customerId}/messages`).expect(403);
     await as(mechanic)
       .post(`/v1/customers/${customerId}/whatsapp-sent`, { template: 'FREE' })
       .expect(403);

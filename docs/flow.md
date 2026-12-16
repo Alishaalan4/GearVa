@@ -27,8 +27,8 @@ How the system behaves, step by step. `database.md` defines the tables used here
 | Edit an invoice after the same day | yes | no | no | no |
 | Cancel an invoice | yes | yes | no | no |
 | See income summary, revenue screens, debt list | yes | yes | no | debt list only |
-| Reminders due list (send on WhatsApp, section 9.5) | yes | yes | no | yes |
-| Message a customer on WhatsApp (ready messages, section 9.7) | yes | yes | no | yes |
+| Reminders due list (section 9.5) | yes | yes | no | yes |
+| Message a customer (WhatsApp, owner app, email; section 9.7) | yes | yes | no | yes |
 | Due soon or overdue list (section 9.8) | yes | yes | no | yes |
 | Notification log | yes | yes | no | no |
 | Reset a customer's app password (section 2.4) | yes | yes | no | no |
@@ -499,9 +499,9 @@ A "Reminders due" screen for OWNER, MANAGER and RECEPTIONIST lists the due remin
 - Titles and bodies are short texts (`templates/in-app.ts`) rendered in the row's language when the inbox is read. The monthly reminder (9.2) stays email only.
 - A test push to one phone: `npm run push:test -w @gearva/api -- <token>` (after a build, with the key in the environment).
 
-### 9.7 Message on WhatsApp (step 7.10)
+### 9.7 Message a customer (steps 7.10, 7.26)
 User request 2026-11-27: staff message a customer from their own WhatsApp with a ready text. Nothing is sent automatically; there is no WhatsApp provider and no cost.
-- A **Message on WhatsApp** card on the customer page and on every visit page (owner, managers, receptionists; not mechanics, as the reminder list).
+- A **Send a message** card on the customer page and on every visit page (owner, managers, receptionists; not mechanics, as the reminder list).
 - **Write a message** shows the ready messages that fit. Each one is written in the customer's language (the owner's `locale`) and starts with "Hello {name}, this is {garage}.":
   - **Car is ready** (visit page): the car and plate.
   - **Invoice** (visit page, when the visit has an invoice that is not cancelled): the number, the total, and "fully paid" or what is left to pay.
@@ -510,17 +510,22 @@ User request 2026-11-27: staff message a customer from their own WhatsApp with a
   - **Thank you**.
   - **My own message** (the greeting only; staff write the rest).
 - The templates are the same for every garage (user decision 2026-11-27: fixed until a change is needed; garages cannot edit them).
-- Staff may change the text, then **Open in WhatsApp** opens `https://wa.me/<phone>?text=<message>` and they press send there.
+- Staff may change the text, then tick how it goes (step 7.26, user request 2026-12-15): **WhatsApp**, **Gearva app**, **Email**, or several. WhatsApp is ticked first when there is a phone; a way that does not exist for this customer is off, with the reason. One press of **Send** does all of them, and sends again only what is new or failed.
+  - **WhatsApp** opens `https://wa.me/<phone>?text=<message>`; staff press send there.
+  - **Gearva app** (a customer with a password): an `IN_APP` row with a push; the title is the garage's name. A tap opens the car, or the invoice for the Invoice message.
+  - **Email**: subject "A message from {garage}", the text, and the garage's phone for an answer (replies to the email reach nobody).
+  - App and email are sent now, also at night and over the monthly limit: staff chose the moment (9.3 is for automatic reminders), and they do not count toward that limit.
 - Opening WhatsApp writes a `WHATSAPP` notification, status `SENT` (as "Mark as sent" in 9.5, Gearva trusts the button): type `CAR_READY`, `INVOICE`, `PAYMENT_REMINDER`, `SERVICE_REMINDER`, or `MESSAGE` for "Thank you" and "My own message"; `payload` `{ template }` only, never the text; `refType` `visit` or `customer`; a new dedupe key per click (`WHATSAPP:{uuid}`). It does not count a reminder round: due reminders are still sent from the list in 9.5. The audit row `customer.whatsapp_message` records who sent it.
-- API: `GET /v1/customers/:customerId/whatsapp?visitId=` → `{ phone, locale, messages: [{ template, text }] }`; `POST /v1/customers/:customerId/whatsapp-sent` `{ template, visitId? }` → `{ id, notificationId }` (30 a minute). A message that does not fit (for example "Payment reminder" with nothing owed, or "Car is ready" without a visit) is `400`; a visit of another customer is `404`.
+- API: `GET /v1/customers/:customerId/messages?visitId=` → `{ to: { phone, app, email }, locale, messages: [{ template, text }] }`; `POST /v1/customers/:customerId/messages` `{ template, visitId?, text (1 to 1,000), sendBy: ["APP", "EMAIL"] }` → `{ id, notificationIds }`; `POST /v1/customers/:customerId/whatsapp-sent` `{ template, visitId? }` → `{ id, notificationId }` (30 a minute each). A message that does not fit (for example "Payment reminder" with nothing owed, or "Car is ready" without a visit) is `400`; a visit of another customer is `404`; a way that does not exist is `409 MESSAGE_CHANNEL_MISSING` and nothing is sent. Audit action `customer.message`. The rows use the template `garage-message`, whose payload holds the text (the app inbox shows it); the notification log never does.
 
 ### 9.8 Due soon or overdue (step 7.14)
 User request 2026-12-12, from the user's demo: the Reminders page lists **every customer whose car is due soon or overdue**, so staff see who needs a reminder even when email already reached them.
 - Each open service or recommended reminder (not a warranty end) whose status (9.1 rule, as on the search page, flow.md 3.3) is **Overdue** or **Due soon**. Customers who opted out of reminders and deleted cars are left out. Overdue first, then the soonest (its date, or the day the estimate reaches its km).
 - Each row: the customer, the car and plate, the service and its next km or date, the status; "To send" (or "Follow-up N") when the reminder is on the WhatsApp list of 9.5 (its round is due and email has not reached it), and "Email failed" when its email failed.
-- **Write a message** shows the reminder's WhatsApp text (as in 9.5, in the customer's language), which staff may change, and **Open in WhatsApp**. Opening WhatsApp records it: a round marked "To send" is counted as "Mark as sent" (`POST /v1/reminders/:id/whatsapp-sent`); otherwise it is logged as a service reminder from the customer (`POST /v1/customers/:id/whatsapp-sent`, template `SERVICE_DUE`, 9.7).
+- **Write a message** shows the reminder's text (as in 9.5, in the customer's language), which staff may change, and sends it by WhatsApp, to the owner app, by email, or several (step 7.26, as in 9.7). WhatsApp is recorded when it opens: a round marked "To send" is counted as "Mark as sent" (`POST /v1/reminders/:id/whatsapp-sent`); otherwise it is logged as a service reminder from the customer (`POST /v1/customers/:id/whatsapp-sent`, template `SERVICE_DUE`, 9.7).
 - A card at the top says reminders are automatic: customers with an email get them by email during the day with follow-ups; the others are marked "To send".
-- API: `GET /v1/reminders/attention` (owner, managers, receptionists; paginated, 60 a minute): `reminderId`, `kind`, `status` (`SOON`, `OVERDUE`), customer, car, service name in both languages, `dueKm`, `dueDate`, `estimatedKm` (in the car's unit), `round` (or null), `emailFailed`, `lastNotifiedAt`, `whatsapp: { phone, text }`.
+- **Last reminded** (step 7.26): the last reminder the customer got for it, by any way, automatic or sent by staff, so nobody is reminded twice by accident (`lastNotifiedAt`).
+- API: `GET /v1/reminders/attention` (owner, managers, receptionists; paginated, 60 a minute): `reminderId`, `kind`, `status` (`SOON`, `OVERDUE`), customer, car, service name in both languages, `dueKm`, `dueDate`, `estimatedKm` (in the car's unit), `round` (or null), `emailFailed`, `lastNotifiedAt`, `message: { text, locale, to: { phone, app, email } }`. `POST /v1/reminders/:reminderId/message` `{ text, sendBy, round? }` (30 a minute) sends it to the app and/or by email, as in 9.7; not for someone who turned reminders off (`404`). With `round`, the round is counted: at once for the app, and for the email when it is sent.
 
 ---
 

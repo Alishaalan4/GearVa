@@ -7,7 +7,7 @@ import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { ApiErrorAlert } from '@/components/api-error';
 import { useStaff } from '@/features/auth/use-staff';
-import { WhatsappMessage } from '@/features/customers/whatsapp-message';
+import { CustomerMessage } from '@/features/messages/customer-message';
 import { FinishStep } from '@/features/invoices/finish-step';
 import { InvoiceStatusPill } from '@/features/invoices/invoice-status';
 import { ServicePicker, canRecordServices } from '@/features/quick-entry/service-picker';
@@ -147,11 +147,7 @@ export function VisitPage({ visitId, startFinish }: { visitId: string; startFini
         </Card>
       )}
 
-      <WhatsappMessage
-        customerId={v.customer.id}
-        hasPhone={v.customer.phone !== null}
-        visitId={v.id}
-      />
+      <CustomerMessage customerId={v.customer.id} visitId={v.id} />
 
       {canEdit && finishing && (
         <FinishStep

@@ -6,6 +6,8 @@ import {
   type Paginated,
   type PaginationQuery,
   type ReminderAttentionItem,
+  type SendReminderMessageInput,
+  type SentMessage,
   dailyKmFor,
   fromKm,
 } from '@gearva/contracts';
@@ -15,9 +17,11 @@ import { AppException } from '../common/errors/app-exception';
 import { customerAt } from '../customers/branch-scope';
 import { paginated, toSkipTake } from '../common/pagination';
 import { fromDbDate } from '../maintenance/records.service';
+import { GarageMessagesService, messageTo } from '../notifications/garage-messages.service';
 import {
   type DueReminder,
   KINDS,
+  type OpenReminder,
   REMINDER_REF,
   RemindersService,
   localeOf,
@@ -37,6 +41,7 @@ export class ReminderListService {
     private readonly db: TenantDb,
     private readonly reminders: RemindersService,
     private readonly context: RequestContext,
+    private readonly garageMessages: GarageMessagesService,
   ) {}
 
   /**
@@ -97,7 +102,9 @@ export class ReminderListService {
       )
       .map((x) => x.o);
     const { skip, take } = toSkipTake(query);
-    const items = sorted.slice(skip, skip + take).map((o): ReminderAttentionItem => {
+    const shown = sorted.slice(skip, skip + take);
+    const lastSent = await this.lastSent(shown);
+    const items = shown.map((o): ReminderAttentionItem => {
       const { reminder, vehicle, customer } = o;
       const unit = vehicle.distanceUnit;
       const custom = reminder.sourceRecord.customName;
@@ -122,16 +129,50 @@ export class ReminderListService {
         estimatedKm: Math.round(fromKm(o.estimatedKm, unit)),
         round: toSend.has(reminder.id) ? o.round : null,
         emailFailed: toSend.has(reminder.id) && Boolean(customer.email),
-        lastNotifiedAt: reminder.lastNotifiedAt?.toISOString() ?? null,
-        whatsapp: customer.owner.phone
-          ? {
-              phone: customer.owner.phone.replace(/\D/g, ''),
-              text: this.reminders.whatsappText(o, garage.name),
-            }
-          : null,
+        lastNotifiedAt: lastSent.get(reminder.id)?.toISOString() ?? null,
+        message: {
+          text: this.reminders.whatsappText(o, garage.name),
+          locale: localeOf(customer.owner),
+          to: messageTo(customer),
+        },
       };
     });
     return paginated(items, sorted.length, query);
+  }
+
+  /**
+   * When the customer last got a reminder for each of these, by any way: counted rounds,
+   * and messages staff sent besides them (step 7.26), so nobody is reminded twice by
+   * accident. A message is about the reminder, its car, or the customer in general.
+   */
+  private async lastSent(open: OpenReminder[]): Promise<Map<string, Date>> {
+    const garageId = this.db.garageId;
+    const refs = open.flatMap((o) => [o.reminder.id, o.vehicle.id, o.customer.id]);
+    const rows = await this.db.run((tx) =>
+      tx.notification.groupBy({
+        by: ['refId'],
+        where: {
+          garageId,
+          status: 'SENT',
+          type: 'SERVICE_REMINDER',
+          refId: { in: [...new Set(refs)] },
+        },
+        _max: { sentAt: true },
+      }),
+    );
+    const byRef = new Map(rows.map((r) => [r.refId, r._max.sentAt]));
+    return new Map(
+      open.flatMap((o) => {
+        const dates = [
+          o.reminder.lastNotifiedAt,
+          byRef.get(o.reminder.id),
+          byRef.get(o.vehicle.id),
+          byRef.get(o.customer.id),
+        ].filter((d): d is Date => Boolean(d));
+        if (dates.length === 0) return [];
+        return [[o.reminder.id, new Date(Math.max(...dates.map((d) => d.getTime())))] as const];
+      }),
+    );
   }
 
   /**
@@ -225,6 +266,51 @@ export class ReminderListService {
       return this.reminders.countRound(tx, reminder.id, round);
     });
     return { id: reminderId, round, counted };
+  }
+
+  /**
+   * Step 7.26: staff send the reminder themselves to the owner app and/or by email, with
+   * the text as they left it. A round that is still to send is counted: at once for the app,
+   * which cannot fail, and for an email when it is sent (as an automatic one, flow.md 9.1).
+   */
+  async sendMessage(reminderId: string, input: SendReminderMessageInput): Promise<SentMessage> {
+    const garageId = this.db.garageId;
+    const own = this.context.actor?.branchId;
+    const rows = await this.db.run(async (tx) => {
+      const reminder = await tx.reminder.findFirst({
+        where: {
+          id: reminderId,
+          garageId,
+          status: { in: ['ACTIVE', 'SENT'] },
+          // someone who asked for no reminders gets none by hand either
+          vehicle: { deletedAt: null, customer: { deletedAt: null, remindersOptOut: false } },
+          ...(own ? { sourceRecord: { branchId: own } } : {}),
+        },
+        include: {
+          sourceRecord: { select: { branchId: true } },
+          vehicle: { include: { customer: { include: { owner: true, branches: true } } } },
+        },
+      });
+      if (!reminder) throw reminderNotFound();
+      const { branchId } = reminder.sourceRecord;
+      const recorded = await this.garageMessages.record(tx, {
+        garageId,
+        branchId,
+        customer: customerAt(reminder.vehicle.customer, branchId),
+        type: KINDS[reminder.kind].type,
+        text: input.text,
+        sendBy: input.sendBy,
+        appRef: { refType: 'vehicle', refId: reminder.vehicleId },
+        emailRef: { refType: REMINDER_REF, refId: reminder.id },
+        round: input.round,
+      });
+      if (input.round !== undefined && input.sendBy.includes('APP')) {
+        await this.reminders.countRound(tx, reminder.id, input.round);
+      }
+      return recorded;
+    });
+    await this.garageMessages.dispatch(rows);
+    return { id: reminderId, notificationIds: rows.map((r) => r.id) };
   }
 
   private toItem(d: DueReminder, garageName: string, hasEmail: boolean): DueReminderItem {

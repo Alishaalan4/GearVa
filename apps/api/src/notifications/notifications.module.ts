@@ -7,6 +7,7 @@ import { NotificationLogService } from './notification-log.service';
 import { NOTIFICATION_CHANNELS, type NotificationChannel } from './notification-channel';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsQueue } from './notifications.queue';
+import { GarageMessagesService } from './garage-messages.service';
 import { NotificationsService } from './notifications.service';
 import {
   FcmPushSender,
@@ -49,8 +50,9 @@ import {
     },
     NotificationsQueue,
     NotificationsService,
+    GarageMessagesService,
     NotificationLogService,
   ],
-  exports: [NotificationsService, PUSH_SENDER, NOTIFICATION_CHANNELS],
+  exports: [NotificationsService, PUSH_SENDER, NOTIFICATION_CHANNELS, GarageMessagesService],
 })
 export class NotificationsModule {}

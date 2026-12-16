@@ -387,11 +387,23 @@ describe('Tenant isolation (test:tenancy)', () => {
       expect(await ownerOfB()).toEqual(before);
     },
 
-    'GET /v1/customers/:customerId/whatsapp': async () => {
+    'GET /v1/customers/:customerId/messages': async () => {
       // B's customer (with B's phone and name) is never written into A's messages.
-      await asA.get(`/v1/customers/${b.customerId}/whatsapp`).expect(404);
+      await asA.get(`/v1/customers/${b.customerId}/messages`).expect(404);
       // A's own customer with B's visit: the visit is not found either.
-      await asA.get(`/v1/customers/${a.customerId}/whatsapp?visitId=${b.openVisitId}`).expect(404);
+      await asA.get(`/v1/customers/${a.customerId}/messages?visitId=${b.openVisitId}`).expect(404);
+    },
+
+    'POST /v1/customers/:customerId/messages': async () => {
+      await expectBUnchanged(async () => {
+        await asA
+          .post(`/v1/customers/${b.customerId}/messages`, {
+            template: 'FREE',
+            text: 'x',
+            sendBy: ['EMAIL'],
+          })
+          .expect(404);
+      });
     },
 
     'POST /v1/customers/:customerId/whatsapp-sent': async () => {
@@ -583,6 +595,17 @@ describe('Tenant isolation (test:tenancy)', () => {
       const ids = res.body.items.map((d: { reminderId: string }) => d.reminderId);
       const rows = await platform.reminder.findMany({ where: { id: { in: ids } } });
       expect(new Set(rows.map((r) => r.garageId))).toEqual(new Set([a.garage.garageId]));
+    },
+
+    'POST /v1/reminders/:reminderId/message': async () => {
+      const reminder = await platform.reminder.findFirstOrThrow({
+        where: { garageId: b.garage.garageId },
+      });
+      await expectBUnchanged(async () => {
+        await asA
+          .post(`/v1/reminders/${reminder.id}/message`, { text: 'x', sendBy: ['EMAIL'], round: 1 })
+          .expect(404);
+      });
     },
 
     'POST /v1/reminders/:reminderId/whatsapp-sent': async () => {

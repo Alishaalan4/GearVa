@@ -18,13 +18,15 @@ import {
   type CustomerListItem,
   type Paginated,
   type SearchResult,
-  type WhatsappMessages,
+  type CustomerMessages,
+  type SentMessage,
   type WhatsappSentResponse,
   createCustomerSchema,
   customerListQuerySchema,
   searchQuerySchema,
   updateCustomerSchema,
-  whatsappQuerySchema,
+  customerMessagesQuerySchema,
+  sendMessageSchema,
   whatsappSentSchema,
 } from '@gearva/contracts';
 import type { Response } from 'express';
@@ -39,7 +41,8 @@ class CreateCustomerDto extends createZodDto(createCustomerSchema) {}
 class UpdateCustomerDto extends createZodDto(updateCustomerSchema) {}
 class SearchQueryDto extends createZodDto(searchQuerySchema) {}
 class CustomerListQueryDto extends createZodDto(customerListQuerySchema) {}
-class WhatsappQueryDto extends createZodDto(whatsappQuerySchema) {}
+class CustomerMessagesQueryDto extends createZodDto(customerMessagesQuerySchema) {}
+class SendMessageDto extends createZodDto(sendMessageSchema) {}
 class WhatsappSentDto extends createZodDto(whatsappSentSchema) {}
 
 /** Who may message customers on WhatsApp: as the reminder list (flow.md 1, 9.5). */
@@ -99,16 +102,29 @@ export class CustomersController {
   }
 
   /**
-   * flow.md 9.7 (step 7.10): the ready WhatsApp messages for this customer, written in
-   * their language. With a visit, also "car ready" and the invoice.
+   * flow.md 9.7 (steps 7.10, 7.26): the ready messages for this customer, written in their
+   * language, and where they can go. With a visit, also "car ready" and the invoice.
    */
-  @Get(':customerId/whatsapp')
+  @Get(':customerId/messages')
   @Roles(...MESSAGE_ROLES)
-  whatsappMessages(
+  messages(
     @Param('customerId', ParseUUIDPipe) customerId: string,
-    @Query() query: WhatsappQueryDto,
-  ): Promise<WhatsappMessages> {
+    @Query() query: CustomerMessagesQueryDto,
+  ): Promise<CustomerMessages> {
     return this.whatsapp.messages(customerId, query.visitId);
+  }
+
+  /** Gearva sends the text to the owner app and/or by email (step 7.26). */
+  @Post(':customerId/messages')
+  @Roles(...MESSAGE_ROLES)
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Audit('customer.message', 'customer')
+  sendMessage(
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Body() body: SendMessageDto,
+  ): Promise<SentMessage> {
+    return this.whatsapp.send(customerId, body);
   }
 
   /** Staff opened WhatsApp with one of them: a SENT WhatsApp row in the log. */

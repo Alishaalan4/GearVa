@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type { Locale } from '../notification-channel';
 import { announcement } from './announcement';
 import { applicationAlert } from './application-alert';
+import { garageMessage } from './garage-message';
 import { passwordReset } from './password-reset';
 import { monthlyReminder, recommendedNext, serviceReminder, warrantyEnd } from './reminders';
 import { staffInvite } from './staff-invite';
@@ -27,6 +28,7 @@ const EMAIL_TEMPLATES = {
   'monthly-reminder': monthlyReminder,
   announcement,
   'application-alert': applicationAlert,
+  'garage-message': garageMessage,
 };
 
 export type EmailTemplateName = keyof typeof EMAIL_TEMPLATES;

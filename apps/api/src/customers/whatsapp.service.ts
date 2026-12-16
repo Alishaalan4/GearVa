@@ -3,7 +3,9 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   ERROR_CODES,
   WHATSAPP_TEMPLATES,
-  type WhatsappMessages,
+  type CustomerMessages,
+  type SendMessageInput,
+  type SentMessage,
   type WhatsappSentInput,
   type WhatsappSentResponse,
   type WhatsappTemplate,
@@ -16,6 +18,7 @@ import {
   type WhatsappMessageData,
   whatsappMessageText,
 } from '../notifications/templates/whatsapp-messages';
+import { GarageMessagesService, messageTo } from '../notifications/garage-messages.service';
 import { localeOf } from '../reminders/reminders.service';
 import { customerAt, customerInBranch, messageBranch } from './branch-scope';
 import { customerNotFound } from './customers.service';
@@ -67,21 +70,61 @@ export class WhatsappService {
   constructor(
     private readonly db: TenantDb,
     private readonly context: RequestContext,
+    private readonly garageMessages: GarageMessagesService,
   ) {}
 
-  async messages(customerId: string, visitId?: string): Promise<WhatsappMessages> {
+  /** The ready messages that fit, and where this customer can be reached (step 7.26). */
+  async messages(customerId: string, visitId?: string): Promise<CustomerMessages> {
     const { customer, data, available } = await this.db.run((tx) =>
       this.load(tx, customerId, visitId),
     );
     const locale = localeOf(customer.owner);
     return {
-      phone: phoneOf(customer).replace(/\D/g, ''),
+      to: messageTo(customer),
       locale,
       messages: available.map((template) => ({
         template,
         text: whatsappMessageText(template, data, locale),
       })),
     };
+  }
+
+  /**
+   * Step 7.26: the message to the owner app and/or by email, as staff left the text. Filed
+   * like the WhatsApp one; the app opens the car, or the invoice.
+   */
+  async send(customerId: string, input: SendMessageInput): Promise<SentMessage> {
+    const garageId = this.db.garageId;
+    const rows = await this.db.run(async (tx) => {
+      const { customer, available, visitBranchId, vehicleId, invoiceId } = await this.load(
+        tx,
+        customerId,
+        input.visitId,
+      );
+      if (!available.includes(input.template)) throw templateNotAvailable();
+      const appRef =
+        input.template === 'INVOICE_READY' && invoiceId
+          ? { refType: 'invoice', refId: invoiceId }
+          : vehicleId
+            ? { refType: 'vehicle', refId: vehicleId }
+            : null;
+      return this.garageMessages.record(tx, {
+        garageId,
+        branchId:
+          visitBranchId ??
+          (await messageBranch(tx, garageId, customer.id, this.context.actor?.branchId)),
+        customer,
+        type: LOG[input.template].type,
+        text: input.text,
+        sendBy: input.sendBy,
+        appRef,
+        emailRef: input.visitId
+          ? { refType: 'visit', refId: input.visitId }
+          : { refType: 'customer', refId: customer.id },
+      });
+    });
+    await this.garageMessages.dispatch(rows);
+    return { id: customerId, notificationIds: rows.map((r) => r.id) };
   }
 
   async sent(customerId: string, input: WhatsappSentInput): Promise<WhatsappSentResponse> {
@@ -131,6 +174,8 @@ export class WhatsappService {
     let car: WhatsappMessageData['car'] = null;
     let invoice: WhatsappMessageData['invoice'] = null;
     let visitBranchId: string | null = null;
+    let vehicleId: string | null = null;
+    let invoiceId: string | null = null;
     if (visitId) {
       const visit = await tx.visit.findFirst({
         where: {
@@ -143,11 +188,13 @@ export class WhatsappService {
       });
       if (!visit) throw visitNotFound();
       visitBranchId = visit.branchId;
+      vehicleId = visit.vehicleId;
       car = { vehicle: `${visit.vehicle.make} ${visit.vehicle.model}`, plate: visit.vehicle.plate };
       const issued = await tx.invoice.findFirst({
         where: { garageId, visitId: visit.id, status: { not: 'CANCELLED' } },
       });
       if (issued) {
+        invoiceId = issued.id;
         invoice = {
           number: issued.number,
           totalCents: issued.totalCents,
@@ -183,6 +230,6 @@ export class WhatsappService {
       invoice,
       owedCents,
     };
-    return { customer, data, available, visitBranchId };
+    return { customer, data, available, visitBranchId, vehicleId, invoiceId };
   }
 }

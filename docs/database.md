@@ -449,7 +449,7 @@ Payments are append-only. Rule: `SUM(payments.amountCents) = invoices.paidCents`
 | template | text | |
 | locale | text | |
 | recipient | text? | email, phone or token used |
-| payload | jsonb | template data |
+| payload | jsonb | template data. `garage-message` (step 7.26) holds the words staff sent, shown only to the customer |
 | status | NotificationStatus | `QUEUED`, `SENT`, `DELIVERED`, `FAILED`, `SKIPPED` |
 | error | text? | failure reason |
 | dedupeKey | text | **U** (garageId, dedupeKey) prevents duplicates |

@@ -14,29 +14,40 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import {
   OFFER_IMAGE_MAX_BYTES,
+  type OfferAudience,
+  type OfferSent,
   type OfferItem,
   type Paginated,
   createOfferSchema,
+  offerAudienceQuerySchema,
   offerListQuerySchema,
+  sendOfferSchema,
   updateOfferSchema,
 } from '@gearva/contracts';
 import type { Response } from 'express';
 import { createZodDto } from 'nestjs-zod';
 import { Audit } from '../audit/audit.decorator';
 import { Roles } from '../auth/staff-access.decorators';
+import { OfferSendService } from './offer-send.service';
 import { OffersService } from './offers.service';
 
 class CreateOfferDto extends createZodDto(createOfferSchema) {}
 class UpdateOfferDto extends createZodDto(updateOfferSchema) {}
+class OfferAudienceQueryDto extends createZodDto(offerAudienceQuerySchema) {}
+class SendOfferDto extends createZodDto(sendOfferSchema) {}
 class OfferListQueryDto extends createZodDto(offerListQuerySchema) {}
 
 /** flow.md 1: "Offers and broadcasts" are for OWNER and MANAGER. */
 @Controller('v1/offers')
 @Roles('OWNER', 'MANAGER')
 export class OffersController {
-  constructor(private readonly offers: OffersService) {}
+  constructor(
+    private readonly offers: OffersService,
+    private readonly sending: OfferSendService,
+  ) {}
 
   @Get()
   list(@Query() query: OfferListQueryDto): Promise<Paginated<OfferItem>> {
@@ -61,6 +72,26 @@ export class OffersController {
     @Body() body: UpdateOfferDto,
   ): Promise<OfferItem> {
     return this.offers.update(offerId, body);
+  }
+
+  /** Step 7.27 (flow.md 10): who would get it, before sending. */
+  @Get(':offerId/audience')
+  audience(
+    @Param('offerId', ParseUUIDPipe) offerId: string,
+    @Query() query: OfferAudienceQueryDto,
+  ): Promise<OfferAudience> {
+    return this.sending.audience(offerId, query);
+  }
+
+  @Post(':offerId/send')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Audit('offer.send', 'offer')
+  send(
+    @Param('offerId', ParseUUIDPipe) offerId: string,
+    @Body() body: SendOfferDto,
+  ): Promise<OfferSent> {
+    return this.sending.send(offerId, body);
   }
 
   @Get(':offerId/image')

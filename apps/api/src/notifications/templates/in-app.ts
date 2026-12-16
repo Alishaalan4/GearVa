@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { Locale } from '../notification-channel';
 import { garageMessageSchema } from './garage-message';
+import { offerLine, offerSchema } from './offer';
 import { datedSchema, day, serviceDue, serviceSchema } from './reminders';
 
 /** An inbox entry and its push: a short title and one or two sentences (mobile-api.md 6). */
@@ -24,6 +25,14 @@ const IN_APP_TEMPLATES: Record<string, InAppTemplate<unknown>> = {
   'garage-message': template({
     schema: garageMessageSchema,
     render: (d: z.infer<typeof garageMessageSchema>) => ({ title: d.garageName, body: d.text }),
+  }),
+  // Step 7.27: a tap opens the offer.
+  offer: template({
+    schema: offerSchema,
+    render: (d: z.infer<typeof offerSchema>, locale: Locale) => ({
+      title: d.title,
+      body: [offerLine(d, locale), d.body].filter(Boolean).join('\n'),
+    }),
   }),
   'service-reminder': template({
     schema: serviceSchema,

@@ -60,7 +60,8 @@
     "PHONE_ALREADY_USED": "This phone number is already used by another account.",
     "STAFF_CONTACT_REQUIRED": "They need a phone number or an email to sign in.",
     "LINK_CONTACT_MISSING": "Add their phone number or email first (Edit).",
-    "MESSAGE_CHANNEL_MISSING": "This customer cannot be reached that way any more. Close this and open it again."
+    "MESSAGE_CHANNEL_MISSING": "This customer cannot be reached that way any more. Close this and open it again.",
+    "OFFER_NOT_ACTIVE": "Only an offer that customers see now can be sent."
   },
   "nav": {
     "home": "Search",
@@ -814,7 +815,8 @@
       "amount": "Amount off (USD)",
       "start": "Starts",
       "end": "Ends (optional)",
-      "active": "Show in the app"
+      "active": "Show in the app",
+      "branch": "For customers of"
     },
     "startHint": "Empty: today.",
     "endHint": "Empty: no end.",
@@ -832,7 +834,33 @@
     "imageTooBig": "The image is larger than 2 MB.",
     "imageType": "Use a PNG or JPEG image.",
     "imageOnSave": "This image is saved with the offer when you press Save.",
-    "undoImage": "Remove this choice"
+    "undoImage": "Remove this choice",
+    "allBranches": "All branches",
+    "readOnly": "For all branches: only the owner or a manager of all branches can change it.",
+    "sentCount": "Sent: {app} in the app, {email} by email",
+    "waitingCount": "{count} waiting to go",
+    "branchHint": "Only customers of this branch see it. This cannot be changed later.",
+    "send": {
+      "open": "Send to customers",
+      "title": "Send this offer to your customers",
+      "to": "To customers of",
+      "ways": {
+        "APP": "Gearva app",
+        "EMAIL": "Email"
+      },
+      "reach": "{count, plural, one {# customer} other {# customers}}",
+      "allHaveIt": "{count, plural, one {the customer already has it} other {all # customers already have it}}",
+      "nobody": {
+        "APP": "no customer here uses the app yet",
+        "EMAIL": "no customer here has an email"
+      },
+      "optedOut": "{count, plural, one {# customer turned offers off and gets nothing.} other {# customers turned offers off and get nothing.}}",
+      "when": "In the daytime it goes out right away; at night it waits for the morning.",
+      "emailsPerDay": "Gearva sends up to {count} offer emails a day; the rest follow on the next days.",
+      "noUndo": "A sent offer cannot be taken back. Each customer gets it once.",
+      "send": "Send",
+      "done": "On its way: {app} in the app, {email} by email."
+    }
   },
   "announcements": {
     "from": "Message from Gearva",

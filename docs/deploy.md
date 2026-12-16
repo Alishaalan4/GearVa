@@ -91,6 +91,8 @@ git push
 | `S3_SECRET_KEY` | the R2 Secret Access Key |
 | `SEED_ADMIN_PASSWORD` | your admin password (12+ characters; keep it in a password manager) |
 
+Optional, on `gearva-api`: `OFFER_EMAILS_PER_DAY` (50 when not set), how many offer emails all garages together send a day. The free Resend plan sends 100 emails a day in total; raise this only with a bigger plan.
+
 5. Click **Apply**.
 
 **Render does not create a variable you leave empty.** The three database variables are then missing in `gearva-api`; Part D adds them with **+ Add**.

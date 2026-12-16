@@ -9,7 +9,10 @@ import {
 } from '@gearva/database';
 import { ClsService } from 'nestjs-cls';
 import { RequestContext } from '../common/context/request-context';
+import { PlatformDb } from '../common/db/platform-db';
 import { TenantDb } from '../common/db/tenant-db';
+import { garageLockReason } from '../common/garage-lock';
+import { ENV, type Env } from '../config/env';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
 import {
   NOTIFICATION_CHANNELS,
@@ -76,6 +79,8 @@ export class NotificationsService implements OnApplicationBootstrap {
     private readonly context: RequestContext,
     @Inject(NOTIFICATION_CHANNELS) private readonly channels: NotificationChannel[],
     private readonly systemSettings: SystemSettingsService,
+    private readonly platformDb: PlatformDb,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -137,6 +142,8 @@ export class NotificationsService implements OnApplicationBootstrap {
           garageId,
           status: 'QUEUED',
           createdAt: { lt: new Date(Date.now() - STUCK_AFTER_MS) },
+          // What waits for a later time still has its job.
+          OR: [{ scheduledFor: null }, { scheduledFor: { lt: new Date() } }],
         },
         select: { id: true, garageId: true, status: true },
         orderBy: { createdAt: 'asc' },
@@ -174,6 +181,20 @@ export class NotificationsService implements OnApplicationBootstrap {
 
     // A message staff send themselves goes now (step 7.26), whatever its type.
     const automatic = notification.template !== 'garage-message';
+    if (notification.type === 'OFFER') {
+      const held = await this.holdOffer(notification, timeZone);
+      if (held === 'GONE') {
+        // It frees its key: if the offer is switched on again, it can be sent again.
+        return this.finish(
+          notificationId,
+          'SKIPPED',
+          'The offer ended, or the customer turned offers off',
+          undefined,
+          `${notification.dedupeKey}:SKIPPED:${notification.id}`,
+        );
+      }
+      if (held) return this.postpone(notificationId, held, delivery);
+    }
     if (automatic && REMINDER_TYPES.includes(notification.type)) {
       // flow.md 9.3: never at night. A retry or a late job waits for the next morning.
       const system = await this.systemSettings.get();
@@ -181,15 +202,7 @@ export class NotificationsService implements OnApplicationBootstrap {
         startHour: system.reminderDaytimeStartHour,
         endHour: system.reminderDaytimeEndHour,
       });
-      if (opensAt) {
-        await this.tenantDb.run((tx) =>
-          tx.notification.updateMany({
-            where: { id: notificationId, garageId, status: 'QUEUED' },
-            data: { scheduledFor: opensAt },
-          }),
-        );
-        return delivery.postpone(opensAt);
-      }
+      if (opensAt) return this.postpone(notificationId, opensAt, delivery);
       if (await this.overMonthlyCap(timeZone, system.reminderMaxPerGaragePerMonth)) {
         return this.finish(notificationId, 'SKIPPED', 'Monthly reminder limit reached');
       }
@@ -233,6 +246,67 @@ export class NotificationsService implements OnApplicationBootstrap {
     return this.finish(notificationId, 'FAILED', error);
   }
 
+  private async postpone(notificationId: string, at: Date, delivery: Delivery): Promise<void> {
+    const garageId = this.tenantDb.garageId;
+    await this.tenantDb.run((tx) =>
+      tx.notification.updateMany({
+        where: { id: notificationId, garageId, status: 'QUEUED' },
+        data: { scheduledFor: at },
+      }),
+    );
+    return delivery.postpone(at);
+  }
+
+  /**
+   * flow.md 10 (step 7.27): an offer goes to many people at once, so never at night, and by
+   * email only so many a day for every garage together; the rest wait. What waits is checked
+   * again before it goes: the offer may have ended, or the customer turned offers off.
+   * Returns when to try again, GONE, or null to send now.
+   */
+  private async holdOffer(n: Notification, timeZone: string): Promise<Date | 'GONE' | null> {
+    const now = new Date();
+    const wanted = await this.tenantDb.run(async (tx) => {
+      const offer = await tx.offer.findFirst({
+        where: {
+          id: n.refId ?? '',
+          garageId: n.garageId,
+          isActive: true,
+          startsAt: { lte: now },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        include: { garage: true },
+      });
+      const customer = await tx.garageCustomer.findFirst({
+        where: {
+          garageId: n.garageId,
+          ownerId: n.ownerId ?? '',
+          deletedAt: null,
+          marketingOptOut: false,
+        },
+        select: { id: true },
+      });
+      return offer !== null && customer !== null && !garageLockReason(offer.garage, now);
+    });
+    if (!wanted) return 'GONE';
+    const system = await this.systemSettings.get();
+    const opensAt = nextDaytimeStart(now, timeZone, {
+      startHour: system.reminderDaytimeStartHour,
+      endHour: system.reminderDaytimeEndHour,
+    });
+    if (opensAt) return opensAt;
+    if (n.channel !== 'EMAIL') return null;
+    // Every garage shares the email plan. Jobs running together may pass it by a few.
+    const sent = await this.platformDb.client.notification.count({
+      where: {
+        type: 'OFFER',
+        channel: 'EMAIL',
+        status: 'SENT',
+        sentAt: { gt: new Date(now.getTime() - 24 * 60 * 60_000) },
+      },
+    });
+    return sent >= this.env.OFFER_EMAILS_PER_DAY ? new Date(now.getTime() + 60 * 60_000) : null;
+  }
+
   /**
    * flow.md 9.3: automatic reminder emails sent this calendar month, in the garage's time
    * zone, against the cap. Messages staff send themselves on WhatsApp do not count. Jobs
@@ -257,13 +331,14 @@ export class NotificationsService implements OnApplicationBootstrap {
     status: 'SENT' | 'FAILED' | 'SKIPPED',
     error: string | null,
     notification?: Notification,
+    dedupeKey?: string,
   ): Promise<void> {
     const garageId = this.tenantDb.garageId;
     const handler = notification?.refType ? this.sentHandlers.get(notification.refType) : null;
     await this.tenantDb.run(async (tx) => {
       const { count } = await tx.notification.updateMany({
         where: { id, garageId, status: 'QUEUED' },
-        data: { status, error, sentAt: status === 'SENT' ? new Date() : null },
+        data: { status, error, dedupeKey, sentAt: status === 'SENT' ? new Date() : null },
       });
       if (count === 1 && status === 'SENT' && handler && notification) {
         await handler(tx, notification);

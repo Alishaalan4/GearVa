@@ -323,7 +323,7 @@ The app is **Flutter**, built by an outside developer in its own repository (`ge
 
 ### Phase 7: Offers, revenue screens, polish
 - **After delivery (user requests 2026-11-21), one step at a time, each checked locally before it is pushed (a push goes live):** 7.1 email to the admin for each new garage application; 7.2 invoice settings inside the Invoices page; 7.3 reminders and the message log on one page; 7.4 reminder settings per garage move to the admin; 7.5 one Revenue page with income and debts.
-- Offer targeting, broadcasts and the redemption report (creating offers and showing them in the owner app moved to step 6.5), the full revenue screens per day/month/year/service/branch, customer value, data-protection checks, audit log screen
+- Offer targeting and the redemption report (creating offers and showing them in the owner app moved to step 6.5; sending one to the customers is step 7.27), the full revenue screens per day/month/year/service/branch, customer value, data-protection checks, audit log screen
 
 ### Later (not in scope now)
 WhatsApp channel, appointment booking, parts and inventory, monthly report, customer approval for repairs, document expiry reminders, referral tracking, sales reps, fleet plan.

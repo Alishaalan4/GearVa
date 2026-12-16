@@ -29,6 +29,8 @@ export const ERROR_CODES = {
   CUSTOMER_PHONE_REQUIRED: 'CUSTOMER_PHONE_REQUIRED',
   // the customer has no app account or no email (step 7.26)
   MESSAGE_CHANNEL_MISSING: 'MESSAGE_CHANNEL_MISSING',
+  // an offer that is off, not started or ended cannot be sent (step 7.27)
+  OFFER_NOT_ACTIVE: 'OFFER_NOT_ACTIVE',
   CUSTOMER_CONTACT_REQUIRED: 'CUSTOMER_CONTACT_REQUIRED',
   /** "Invite to the app" needs the customer's email first (flow.md 2.4). */
   GARAGE_ALREADY_SUSPENDED: 'GARAGE_ALREADY_SUSPENDED',

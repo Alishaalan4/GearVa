@@ -84,7 +84,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.23 Customers sign in by phone or email; no invite; garage reset | Done | c766ba1 |
 | 7 | 7.24 Staff by phone; links by WhatsApp; backup before a push | Done | fffadc7 |
 | 7 | 7.25 Send an invoice by WhatsApp | Done | b494288 |
-| 7 | 7.26 Messages and reminders by WhatsApp, app or email | Written, awaiting push | |
+| 7 | 7.26 Messages and reminders by WhatsApp, app or email | Done | 46dbe55 |
+| 7 | 7.27 Send an offer to the customers; offers per branch | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3108,6 +3109,34 @@ User request: from the customer page and the Reminders page, send a message in t
 
 **Verified:** all API tests pass; lint, typecheck, format, builds. The built app in a browser: one press to WhatsApp, the app and email, the customer's inbox, a reminder to the app only, phone width, Arabic. A push on a real phone waits for a test build of the app.
 
-**Commit:** _(pending)_ "Step 7.26: messages and reminders by WhatsApp, app or email"
+**Commit:** 46dbe55 "Step 7.26: messages and reminders by WhatsApp, app or email"
+
+---
+
+## 7.27 Send an offer to the customers; offers per branch (2026-12-16)
+
+**Summary**
+User request: send an offer to the garage's customers. Decisions: only the branch's customers; in the owner app and by email.
+- **Send to customers** on an offer that is showing: tick the Gearva app, email or both. The page says how many it reaches, how many turned offers off, and that it cannot be taken back. Each customer gets it once, so sending again reaches only new customers.
+- **Offers per branch:** until now an offer made by a branch manager showed to every customer of the garage. Now it is for their branch only. The owner chooses a branch or all. Offers from before stay for all branches.
+- Never at night: it waits for the morning. Offer emails are limited to 50 a day for all garages together, because the free email plan sends 100 a day, shared with resets and reminders. The rest goes out on the next days.
+- Messages that wait follow the offer: an edit changes them; an offer that is switched off or ended is not sent.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/database/prisma/schema.prisma`, migration `20261216220000_offer_branch` | `offers.branch_id`, owner app policies |
+| `packages/contracts/src/offers.ts`, `errors.ts` | Branch, audience, sending |
+| `apps/api/src/offers/offer-send.service.ts` (new), `offers.service.ts`, `offers.controller.ts`, `offers.module.ts` | Sending, the branch rules |
+| `apps/api/src/notifications/templates/offer.ts` (new), `in-app.ts`, `index.ts`, `notifications.service.ts`, `config/env.ts` | The messages, when they go |
+| `apps/api/src/owners/owner-offers.service.ts` | The app shows a branch's offer to its customers only |
+| `apps/garage-web/features/offers/*`, `messages` | The Offers page |
+| `apps/api/test/offer-send.spec.ts` (new), tenancy cases | 14 new tests |
+
+**Doc changes:** flow.md 1.1, 10; database.md 4.6, 6.4; mobile-api.md and mobile-brief.md 1.8; deploy.md (`OFFER_EMAILS_PER_DAY`); README. `Gearva-Owner-App-v1.8.pdf` built to the Desktop.
+
+**Verified:** 460 API tests and 39 database tests pass; lint, typecheck, format, builds. The built app in a browser: an offer for all branches sent to one branch, a branch manager's own offer, phone width, Arabic. A push on a real phone waits for a test build of the app.
+
+**Commit:** _(pending)_ "Step 7.27: send an offer to the customers, offers per branch"
 
 ---

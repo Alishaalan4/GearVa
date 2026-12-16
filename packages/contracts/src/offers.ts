@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { DISCOUNT_TYPES, type DiscountType } from './invoices';
 import { paginationQuerySchema } from './pagination';
+import { MESSAGE_CHANNELS } from './whatsapp';
 
 // Offers (flow.md 10; step 6.5): created by OWNER and MANAGER in the garage app, shown in
-// the owner app. Targeting, broadcasts and picking an offer on an invoice are Phase 7.
+// the owner app. Sending one to customers: step 7.27. Targeting and picking an offer on an
+// invoice are still Phase 7.
 
 /** An offer image: PNG or JPEG, like the garage logo. */
 export const OFFER_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
@@ -27,7 +29,14 @@ const datesOk = (v: { startsAt?: string; expiresAt?: string | null }) =>
   !v.startsAt || !v.expiresAt || Date.parse(v.expiresAt) > Date.parse(v.startsAt);
 
 export const createOfferSchema = z
-  .object(offerFields)
+  .object({
+    ...offerFields,
+    /**
+     * Step 7.27: for this branch's customers only; left out or null = the whole garage.
+     * Staff of one branch always make offers for their own.
+     */
+    branchId: z.uuid().nullable().optional(),
+  })
   .refine(percentOk, { path: ['discountValue'], message: 'A percent is at most 100' })
   .refine(datesOk, { path: ['expiresAt'], message: 'The end must be after the start' });
 export type CreateOfferInput = z.infer<typeof createOfferSchema>;
@@ -73,6 +82,12 @@ export interface OfferItem {
   state: OfferState;
   /** owner app users who opened it */
   viewCount: number;
+  /** whose customers it is for; null = the whole garage (step 7.27) */
+  branch: { id: string; code: string; name: string } | null;
+  /** false for staff of one branch on an offer of the whole garage */
+  canEdit: boolean;
+  /** how many customers it was sent to; `waiting` goes out later (night, emails a day) */
+  sent: { app: number; email: number; waiting: number };
   createdAt: string;
 }
 
@@ -86,4 +101,45 @@ export interface OwnerOffer {
   discountType: DiscountType;
   discountValue: number;
   expiresAt: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Sending an offer (step 7.27)
+// ---------------------------------------------------------------------------
+
+/** One branch, for people of all branches; nothing = everyone the offer is for. */
+export const offerAudienceQuerySchema = z.object({ branchId: z.uuid().optional() });
+export type OfferAudienceQuery = z.infer<typeof offerAudienceQuerySchema>;
+
+export interface OfferReach {
+  total: number;
+  /** who did not get this offer by this way yet */
+  fresh: number;
+}
+
+/** GET /v1/offers/:offerId/audience: before pressing Send. */
+export interface OfferAudience {
+  /** who may get it */
+  customers: number;
+  /** who turned offers off; not in `customers` */
+  optedOut: number;
+  app: OfferReach;
+  email: OfferReach;
+  /** offer emails a day, all garages together; more wait for the next day */
+  emailsPerDay: number;
+}
+
+/** POST /v1/offers/:offerId/send. Each person gets it once by each way. */
+export const sendOfferSchema = z.object({
+  sendBy: z.array(z.enum(MESSAGE_CHANNELS)).min(1).max(MESSAGE_CHANNELS.length),
+  branchId: z.uuid().optional(),
+});
+export type SendOfferInput = z.infer<typeof sendOfferSchema>;
+
+export interface OfferSent {
+  /** the offer (the audit row's entity) */
+  id: string;
+  /** messages this press added */
+  app: number;
+  email: number;
 }

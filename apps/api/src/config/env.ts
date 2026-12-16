@@ -38,6 +38,9 @@ const envSchema = z
     SCHEDULED_JOBS: z.enum(['on', 'off']).default('on'),
     // First wait before a failed notification is tried again (doubled each time).
     NOTIFICATION_RETRY_DELAY_MS: z.coerce.number().int().positive().default(30_000),
+    // Offer emails a day, every garage together (step 7.27). Below the email plan's own
+    // limit (Resend free: 100 a day), so invites and reminders always get through.
+    OFFER_EMAILS_PER_DAY: z.coerce.number().int().nonnegative().default(50),
     // The Firebase service account key file's whole JSON (step 6.4): push messages to the
     // owner app. Empty: no push (the in-app inbox still works).
     FCM_SERVICE_ACCOUNT_JSON: unsetIfEmpty(z.string()),

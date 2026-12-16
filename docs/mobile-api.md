@@ -12,7 +12,7 @@ The contract between the API and the owner app (V3, Flutter). The API is built t
 | 1.5 | 2026-11-23 | **Live (step 7.7):** 2.6, deleting the account on the website without the app (Google Play). The app does not call it. Support page for the store listings: `https://gearva.online/support`; account deletion page: `https://gearva.online/delete-account` |
 | 1.6 | 2026-11-30 | 5.2: the payment methods are listed: `CASH` and `CARD` (Visa card). **`WHISH` no longer exists**: it was renamed `CARD` on 2026-11-21, existing payments included. Terms page for the store listings: `https://gearva.online/terms`. Nothing else changed for the app |
 | 1.7 | 2026-12-16 | **Sign-in by phone number or email, and no more invites.** New: 2.7 `start` and 2.8 `create-password`, for the first time. 2.2 login, 2.5 forgot password and 2.6 take `identifier` (a phone or an email) instead of `email`; **`email` still works**, so the current build keeps running. Passwords: 8 characters or more with a letter and a number (it was 10). `owner.email` (2.2, 2.3) and `email`, `phone` (3.1) can be **`null`**, not both. New codes: `OWNER_NOT_FOUND`, `PASSWORD_ALREADY_SET` |
-| 1.8 | 2026-12-16 | 6.1: **messages from the garage.** Staff can now write to the owner in the app, so the types `CAR_READY`, `INVOICE`, `PAYMENT_REMINDER` and `MESSAGE` (new) also arrive, at any time of day, with a `body` of up to 1,000 characters and line breaks. `ref` can be an `invoice`. No change to the endpoints |
+| 1.8 | 2026-12-16 | 6.1: **messages from the garage.** Staff can now write to the owner in the app, so the types `CAR_READY`, `INVOICE`, `PAYMENT_REMINDER` and `MESSAGE` (new) also arrive, at any time of day, with a `body` of up to 1,000 characters and line breaks. `ref` can be an `invoice`. **Offers are sent too:** type `OFFER` with `ref` `offer` and a push, in the daytime. 7: an offer can be for one branch's customers; the API already filters them. No change to the endpoints |
 
 Status of each group: **Planned**, being built, or **Live** on the test server. The changelog says when each goes live. **Live:** every group (2 to 7).
 
@@ -385,6 +385,7 @@ The in-app inbox, newest first.
 - `title` and `body` are already in the owner's language.
 - **Automatic:** `SERVICE_REMINDER` (a service due, or one the garage recommended) and `WARRANTY_END`, each once per reminder round, during the garage's daytime (09:00 to 20:00).
 - **Written by the garage** (1.8), at any time: `CAR_READY`, `INVOICE`, `PAYMENT_REMINDER`, `SERVICE_REMINDER`, or `MESSAGE`. The `title` is the garage's name and the `body` is what they wrote: up to 1,000 characters, with line breaks and emoji. Show the whole text when it is opened; the list may cut it. `ref` is the car, the invoice, or `null`: then a tap only opens the message.
+- **Offers** (1.8): `OFFER`, when the garage sends one to its customers, between 09:00 and 20:00. The `title` is the offer's title; the `body` is the discount, the garage and the last day, then the offer's text on a new line. `ref` is `{ "type": "offer", "id": … }`: a tap opens that offer from the list in 7.1. If it is no longer in the list (it ended, or the owner turned offers off), show the message itself.
 - Show any type you do not know with its title and body.
 
 ### 6.2 `POST /mobile/v1/notifications/{id}/read` and `POST /mobile/v1/notifications/read-all`
@@ -424,7 +425,7 @@ Offers are made by garages (garage side built in Phase 6 too). The app shows the
 ```
 `discountType` `PERCENT` (`discountValue` is the percent) or `AMOUNT` (`discountValue` in cents). `expiresAt` may be `null`. The owner redeems an offer by visiting the garage; the garage applies it to the invoice.
 
-At most 50, newest first: offers the garage switched on, already started and not ended, of garages where the owner is a customer, has not turned offers off (3.3) and that are not locked. Not paginated.
+At most 50, newest first: offers the garage switched on, already started and not ended, of garages where the owner is a customer, has not turned offers off (3.3) and that are not locked. An offer of one branch shows only to that branch's customers (1.8). Not paginated.
 
 ### 7.2 `GET /mobile/v1/offers/{offerId}/image`
 The offer image (Bearer token, cacheable), 404 if none.

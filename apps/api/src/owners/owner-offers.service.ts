@@ -30,7 +30,16 @@ export class OwnerOffersService {
     return {
       isActive: true,
       startsAt: { lte: now },
-      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      AND: [
+        { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+        // A branch's offer is for that branch's customers (step 7.27).
+        {
+          OR: [
+            { branchId: null },
+            { branch: { customers: { some: { customer: { ownerId, deletedAt: null } } } } },
+          ],
+        },
+      ],
       garage: {
         deletedAt: null,
         customers: { some: { ownerId, deletedAt: null, marketingOptOut: false } },

@@ -767,6 +767,30 @@ describe('Tenant isolation (test:tenancy)', () => {
       expect(await platform.offer.findUniqueOrThrow({ where: { id: bOfferId } })).toEqual(before);
     },
 
+    // Step 7.27: sending an offer.
+    'GET /v1/offers/:offerId/audience': async () => {
+      await asA.get(`/v1/offers/${bOfferId}/audience`).expect(404);
+      const own = await asA
+        .post('/v1/offers', { title: 'A only', discountType: 'PERCENT', discountValue: 5 })
+        .expect(201);
+      const all = await asA.get(`/v1/offers/${own.body.id}/audience`).expect(200);
+      const live = await platform.garageCustomer.count({
+        where: { garageId: a.garage.garageId, deletedAt: null },
+      });
+      expect(all.body.customers + all.body.optedOut).toBe(live);
+      // B's branch finds nobody.
+      const none = await asA
+        .get(`/v1/offers/${own.body.id}/audience?branchId=${b.garage.branchId}`)
+        .expect(200);
+      expect(none.body.customers).toBe(0);
+    },
+    'POST /v1/offers/:offerId/send': async () => {
+      await expectBUnchanged(async () => {
+        await asA.post(`/v1/offers/${bOfferId}/send`, { sendBy: ['APP', 'EMAIL'] }).expect(404);
+      });
+      expect(await platform.notification.count({ where: { refId: bOfferId } })).toBe(0);
+    },
+
     // Step 5.10: Gearva's messages, as banners.
     'GET /v1/announcements': async () => {
       const res = await asA.get('/v1/announcements').expect(200);

@@ -16,8 +16,12 @@ import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiErrorAlert } from '@/components/api-error';
 import { Pager } from '@/components/pager';
+import { useStaff } from '@/features/auth/use-staff';
+import { useBranches } from '@/features/branches/use-branches';
 import { api, apiFile, apiPatch, apiPost, apiUpload } from '@/lib/api';
 import { centsToDecimal, dollarsToCents, useMoney } from '@/lib/format';
+import { type BranchOption, BranchOptions } from './branch-options';
+import { SendOffer } from './send-offer';
 
 const OFFERS_KEY = ['offers'];
 /** Each offer's image, as a blob URL; refreshed after a new image is saved. */
@@ -48,6 +52,8 @@ const formSchema = z
     startDay: z.string(),
     endDay: z.string(),
     isActive: z.boolean(),
+    /** '' = the whole garage */
+    branchId: z.string(),
   })
   .refine(
     (v) =>
@@ -74,16 +80,27 @@ function toPayload(v: FormValues) {
 
 /**
  * Offers (flow.md 10, step 6.5), for OWNER and MANAGER: what the garage's customers see
- * in the Gearva app. Sending an offer to a group and using it on an invoice come later.
+ * in the Gearva app. Step 7.27: an offer is for one branch or the whole garage, and can be
+ * sent to the customers. Using one on an invoice comes later.
  */
 export function OffersPage() {
   const t = useTranslations('offers');
   const tCommon = useTranslations('common');
+  const { data: me } = useStaff();
+  const found = useBranches().data?.items;
+  // Only people of all branches choose one, in a garage that has several.
+  const choice = useMemo(
+    () => (me?.branchId === null && found && found.length > 1 ? found : []),
+    [me?.branchId, found],
+  );
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<OfferItem | 'new' | null>(null);
   const offers = useQuery({
     queryKey: [...OFFERS_KEY, page],
     queryFn: () => api<Paginated<OfferItem>>(`/v1/offers?page=${page}`),
+    // While messages are on their way, the counts on the cards follow.
+    refetchInterval: (query) =>
+      query.state.data?.items.some((o) => o.sent.waiting > 0) ? 15_000 : false,
   });
 
   return (
@@ -97,7 +114,11 @@ export function OffersPage() {
       </div>
 
       {editing !== null && (
-        <OfferForm offer={editing === 'new' ? null : editing} onDone={() => setEditing(null)} />
+        <OfferForm
+          offer={editing === 'new' ? null : editing}
+          branches={choice}
+          onDone={() => setEditing(null)}
+        />
       )}
 
       {offers.isPending && <p className="text-sm text-muted">{tCommon('loading')}</p>}
@@ -106,7 +127,12 @@ export function OffersPage() {
       <ul className="space-y-3">
         {offers.data?.items.map((o) => (
           <li key={o.id}>
-            <OfferRow offer={o} onEdit={() => setEditing(o)} />
+            <OfferRow
+              offer={o}
+              branches={choice}
+              showBranch={(found?.length ?? 0) > 1}
+              onEdit={() => setEditing(o)}
+            />
           </li>
         ))}
       </ul>
@@ -122,7 +148,18 @@ export function OffersPage() {
   );
 }
 
-function OfferRow({ offer, onEdit }: { offer: OfferItem; onEdit: () => void }) {
+function OfferRow({
+  offer,
+  branches,
+  showBranch,
+  onEdit,
+}: {
+  offer: OfferItem;
+  branches: BranchOption[];
+  showBranch: boolean;
+  onEdit: () => void;
+}) {
+  const [sending, setSending] = useState(false);
   const t = useTranslations('offers');
   const tCommon = useTranslations('common');
   const format = useFormatter();
@@ -136,6 +173,7 @@ function OfferRow({ offer, onEdit }: { offer: OfferItem; onEdit: () => void }) {
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-bold">{offer.title}</h2>
             <Pill tone={STATE_TONE[offer.state]}>{t(`state.${offer.state}`)}</Pill>
+            {showBranch && <Pill tone="soft">{offer.branch?.name ?? t('allBranches')}</Pill>}
           </div>
           <p className="font-semibold text-brand-ink">
             {offer.discountType === 'PERCENT'
@@ -150,16 +188,47 @@ function OfferRow({ offer, onEdit }: { offer: OfferItem; onEdit: () => void }) {
             {' · '}
             {t('views', { count: offer.viewCount })}
           </p>
+          {offer.sent.app + offer.sent.email + offer.sent.waiting > 0 && (
+            <p className="text-xs text-muted">
+              {t('sentCount', { app: offer.sent.app, email: offer.sent.email })}
+              {offer.sent.waiting > 0 && ` · ${t('waitingCount', { count: offer.sent.waiting })}`}
+            </p>
+          )}
+          {!offer.canEdit && <p className="text-xs text-muted">{t('readOnly')}</p>}
         </div>
-        <Button type="button" variant="secondary" onClick={onEdit}>
-          {tCommon('edit')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {offer.state === 'ACTIVE' && !sending && (
+            <Button type="button" onClick={() => setSending(true)}>
+              {t('send.open')}
+            </Button>
+          )}
+          {offer.canEdit && (
+            <Button type="button" variant="secondary" onClick={onEdit}>
+              {tCommon('edit')}
+            </Button>
+          )}
+        </div>
       </div>
+      {sending && offer.state === 'ACTIVE' && (
+        <SendOffer
+          offer={offer}
+          branches={offer.branch ? [] : branches}
+          onClose={() => setSending(false)}
+        />
+      )}
     </Card>
   );
 }
 
-function OfferForm({ offer, onDone }: { offer: OfferItem | null; onDone: () => void }) {
+function OfferForm({
+  offer,
+  branches,
+  onDone,
+}: {
+  offer: OfferItem | null;
+  branches: BranchOption[];
+  onDone: () => void;
+}) {
   const t = useTranslations('offers');
   const tCommon = useTranslations('common');
   const queryClient = useQueryClient();
@@ -178,6 +247,7 @@ function OfferForm({ offer, onDone }: { offer: OfferItem | null; onDone: () => v
       startDay: dayOf(offer?.startsAt ?? null),
       endDay: dayOf(offer?.expiresAt ?? null),
       isActive: offer?.isActive ?? true,
+      branchId: '',
     },
   });
   const { errors } = form.formState;
@@ -196,7 +266,11 @@ function OfferForm({ offer, onDone }: { offer: OfferItem | null; onDone: () => v
     mutationFn: async (values: FormValues) => {
       const saved = offer
         ? await apiPatch<OfferItem>(`/v1/offers/${offer.id}`, toPayload(values))
-        : await apiPost<OfferItem>('/v1/offers', toPayload(values));
+        : await apiPost<OfferItem>('/v1/offers', {
+            ...toPayload(values),
+            // Left out, the API decides: the branch of a branch manager, else the garage.
+            ...(values.branchId ? { branchId: values.branchId } : {}),
+          });
       if (picked) {
         const body = new FormData();
         body.append('file', picked);
@@ -224,6 +298,14 @@ function OfferForm({ offer, onDone }: { offer: OfferItem | null; onDone: () => v
         <Field label={t('fields.body')} error={errors.body && t('invalid.body')}>
           <Textarea rows={3} {...form.register('body')} />
         </Field>
+        {!offer && branches.length > 1 && (
+          <Field label={t('fields.branch')} hint={t('branchHint')}>
+            <Select {...form.register('branchId')}>
+              <option value="">{t('allBranches')}</option>
+              <BranchOptions branches={branches} />
+            </Select>
+          </Field>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('fields.type')}>
             <Select {...form.register('discountType')}>

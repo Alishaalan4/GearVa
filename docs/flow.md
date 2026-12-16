@@ -51,7 +51,8 @@ This matrix is enforced by a `RolesGuard` in the API. The web app hides what a r
 - **A plate of another branch's customer** is refused with `VEHICLE_PLATE_OTHER_BRANCH`, without saying whose it is.
 - **One reminder per car and service:** a service done at any branch completes the open reminder for it, whichever branch made it, so nobody is reminded of work already done (user decision 2026-12-15). The earlier branch then shows "No reminder".
 - People of all branches see each customer's branches, the home one first, on the list and the customer page (garages with 2 or more branches; `branches`, empty for branch staff), and can filter the list by branch (`GET /v1/customers?branchId=`; for branch staff it changes nothing).
-- Not per branch: offers, service types, autocomplete suggestions and garage settings belong to the whole garage.
+- **Offers (step 7.27):** an offer is for one branch or the whole garage. A branch manager makes offers for their own branch only, sees the garage-wide ones read-only, and never another branch's; sending reaches only their own customers (section 10).
+- Not per branch: service types, autocomplete suggestions and garage settings belong to the whole garage.
 - Tests: `apps/api/test/branches.spec.ts`.
 
 ---
@@ -533,7 +534,7 @@ User request 2026-12-12, from the user's demo: the Reminders page lists **every 
 
 1. Garage creates an offer: title, text, image (optional), discount type and value, optional expiry, target (`ALL`, `OVERDUE`, or `INACTIVE_6M`).
 2. The offer appears in the owner mobile app for customers of that garage.
-3. **Broadcast:** the API resolves the target audience with an explicit query (overdue = customers with a `SERVICE_DUE` reminder past due; inactive = no visit in 6 months), excludes `marketingOptOut`, then queues one `OFFER` notification per customer (dedupe key `OFFER:{offerId}:{ownerId}`). Counts against the fair-use cap.
+3. **Broadcast:** the API resolves the target audience with an explicit query (overdue = customers with a `SERVICE_DUE` reminder past due; inactive = no visit in 6 months), excludes `marketingOptOut`, then queues one `OFFER` notification per customer and way. Built in step 7.27 for every customer (below); `OVERDUE` and `INACTIVE_6M` are not built.
 4. The garage picks the offer on an invoice, which applies the discount and stores `offerId`.
 5. Offer report: sent, viewed (in-app), redeemed (`COUNT` of invoices with that `offerId`).
 
@@ -541,7 +542,16 @@ Built in step 6.5 (decision 2026-11-15: steps 1, 2 and the "viewed" count moved 
 - Garage app, **Offers** page (OWNER, MANAGER): create and edit an offer (title, text, percent 1–100 or an amount in dollars, start day, optional end day, on/off) and a PNG or JPEG image (2 MB), previewed when picked and uploaded with Save; each card in the list shows its image. Each offer shows its state (`ACTIVE`, `SCHEDULED`, `ENDED`, `OFF`, from `offerState` in `contracts`) and how many app users opened it. Offers are never deleted; they are switched off. `target` is always `ALL` until targeting exists.
 - API: `GET`, `POST /v1/offers`, `GET`, `PATCH /v1/offers/:offerId`, `GET`, `POST /v1/offers/:offerId/image`. Audit actions `offer.create`, `offer.update`, `offer.image`.
 - Owner app (mobile-api.md 7): an offer shows while it is on, started and not ended, to live customers who have not turned offers off (`marketingOptOut`), unless the garage is locked or deleted. Opening it records one `offer_views` row per offer and owner.
-- Still Phase 7: targeting (`OVERDUE`, `INACTIVE_6M`), broadcasts (step 3), picking an offer on an invoice (step 4), and the full report.
+- Still Phase 7: targeting (`OVERDUE`, `INACTIVE_6M`), picking an offer on an invoice (step 4), and the redeemed count of the report.
+
+Built in step 7.27 (user decisions 2026-12-16: only the branch's customers; by the app and email):
+- **An offer of one branch** (`offers.branchId`; null = the whole garage, as every offer before the step). A branch manager's offer always gets their branch; the owner and managers of all branches choose when they create it, and it does not change later. The owner app shows a branch's offer, and its image, only to customers of that branch. Changing a garage-wide offer as a branch manager is `FORBIDDEN`; another branch's offer is `NOT_FOUND`.
+- **Send to customers** on an `ACTIVE` offer (`OFFER_NOT_ACTIVE` otherwise): tick **Gearva app**, **Email** or both. Before the press the page says how many each reaches and how many turned offers off. It goes to the offer's branch; for a garage-wide offer, to the sender's branch, or for people of all branches to everyone or the branch they pick.
+- **Who gets it:** live customers with `marketingOptOut` off; the app for those with an account, email for those with an address (one per address). Each person gets an offer once by each way (dedupe key `OFFER:{offerId}:{ownerId}:APP|EMAIL`), so sending again reaches only new customers.
+- **When:** in the daytime window of 9.3, never at night; the rest waits for the morning. Offer emails are limited to `OFFER_EMAILS_PER_DAY` (default 50) in 24 hours for all garages together, because the email plan is shared with invites, resets and reminders; more wait and go out later. They do not count toward the monthly reminder cap.
+- **What waits is checked again before it goes:** an offer that was switched off or ended, a customer who turned offers off, or a locked garage gives `SKIPPED` (it can be sent again later). Editing the offer changes the waiting messages too; what was sent stays as it was.
+- The card shows how many got it in the app and by email, and how many wait (a branch manager: their branch's).
+- API: `GET /v1/offers/:offerId/audience?branchId=`, `POST /v1/offers/:offerId/send` `{ sendBy: ['APP','EMAIL'], branchId? }` (OWNER, MANAGER; 10 per minute). Audit action `offer.send`. Tests: `apps/api/test/offer-send.spec.ts`.
 
 ---
 

@@ -6,6 +6,7 @@
 | 1.4 | 2026-11-18 | With API contract 1.4: **every endpoint is live** on the test server (section 7 table). A test owner login is sent in a separate message |
 | 1.6 | 2026-11-30 | With API contract 1.6: payment method `WHISH` is now `CARD` (Visa card), and the values are listed (API 5.2). Store links in section 6 ("Store requirements we already handle"): privacy, terms, support, account deletion |
 | 1.7 | 2026-12-16 | With API contract 1.7: **sign-in by phone number or email**. New screens "Create your password" and "You are all set" (section 3, 1a to 1d); no more invites. The current build keeps working until you release the change |
+| 1.8 | 2026-12-16 | With API contract 1.8: **garages can write to the owner and send offers**. The inbox gets longer texts (up to 1,000 characters, line breaks) and a new type `MESSAGE`; a tap can open an invoice or an offer (API 6.1). No new endpoints |
 
 This brief and the API contract (`mobile-api.md`, the second part of this PDF) are everything needed to build the Gearva owner app. Updates come as new versions of this PDF; the tables at the top of both parts say what changed.
 

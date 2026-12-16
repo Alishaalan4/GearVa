@@ -367,6 +367,7 @@ model Branch {
   customers       CustomerBranch[]
   vehicles        VehicleBranch[]
   notifications   Notification[]
+  offers          Offer[]
 
   @@unique([garageId, code])
   // Target of the garage-scoped foreign keys (section 6.6): a row can only point to a
@@ -735,6 +736,8 @@ model File {
 model Offer {
   id            String       @id @default(uuid(7)) @db.Uuid
   garageId      String       @map("garage_id") @db.Uuid
+  // only this branch's customers; null = the whole garage (step 7.27)
+  branchId      String?      @map("branch_id") @db.Uuid
   title         String
   body          String
   imageFileId   String?      @map("image_file_id") @db.Uuid
@@ -750,12 +753,14 @@ model Offer {
   updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   garage    Garage      @relation(fields: [garageId], references: [id])
+  branch    Branch?     @relation(fields: [garageId, branchId], references: [garageId, id], onDelete: Restrict)
   image     File?       @relation(fields: [garageId, imageFileId], references: [garageId, id], onDelete: Restrict)
   createdBy User        @relation(fields: [garageId, createdById], references: [garageId, id])
   invoices  Invoice[]
   views     OfferView[]
 
   @@unique([garageId, id])
+  @@index([garageId, branchId])
   @@map("offers")
 }
 

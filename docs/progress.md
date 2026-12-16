@@ -78,7 +78,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.18 Branches: a separate customer file per branch | Done | 0cf37e6 |
 | 7 | 7.18b Live check of the branches, Revenue page fixes | Done | 2ea2a67 |
 | 7 | 7.19 Customers show their branches; "No reminder" label | Done | 2ea2a67 |
-| 7 | 7.20 Database backup and restore | Written, awaiting push | |
+| 7 | 7.20 Database backup and restore | Done | 5ade55f |
+| 7 | 7.21 Next.js security update (16.4.6) | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2956,8 +2957,26 @@ The live database is on Render's free plan and expires around 2026-12-21; the us
 
 **Doc changes:** deploy.md (new section), README (the commands).
 
-**Verified:** lint, typecheck, format. On the test database with `gearva_platform` limited as on Render (no BYPASSRLS): backup (33 tables, 17,895 rows, with extra schemas, extensions and triggers as a host may add; the same counts as the superuser sees); restore into a new database: data identical, schema, policies and grants identical, no pending migrations, the API signs in and adds a customer on it. Refused as it should: a second restore into it, a damaged file (nothing written), and a backup with a table the role cannot fully read. The live database: to be run again by the user.
+**Verified:** lint, typecheck, format. On the test database with `gearva_platform` limited as on Render (no BYPASSRLS): backup (33 tables, 17,895 rows, with extra schemas, extensions and triggers as a host may add; the same counts as the superuser sees); restore into a new database: data identical, schema, policies and grants identical, no pending migrations, the API signs in and adds a customer on it. Refused as it should: a second restore into it, a damaged file (nothing written), and a backup with a table the role cannot fully read. The live database: backed up by the user on 2026-12-16 ("Backup OK").
 
-**Commit:** _(pending)_ "Step 7.20: database backup and restore"
+**Commit:** 5ade55f "Step 7.20: database backup and restore"
+
+---
+
+## 7.21 Next.js security update (2026-12-16)
+
+**Summary**
+Next.js 16.4.2 to **16.4.6** in garage-web and admin (with `eslint-config-next`): seven moderate advisories against 16.0 to 16.4.4, among them responses mixed between visitors of a self-hosted app (GHSA-pc58-hwjq-p385) and HttpOnly cookies in an internal header on Edge routes (GHSA-f3mh-rxg3-f5g2). The patch release of the same version, not 16.5, so nothing else changes.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `apps/garage-web/package.json`, `apps/admin/package.json`, `packages/config/package.json`, `package-lock.json` | 16.4.6 |
+
+**Doc changes:** none.
+
+**Verified:** lint, typecheck, format; production builds of both apps; the built apps run on the test database: 84 page loads as a visitor, an owner, a branch manager and a super admin, in English and Arabic, without an error from the update (one test garage has no settings row); security headers and the redirects between gearva.online and app.gearva.online the same as on the live site.
+
+**Commit:** _(pending)_ "Step 7.21: Next.js security update"
 
 ---

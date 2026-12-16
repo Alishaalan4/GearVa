@@ -388,7 +388,13 @@ stateDiagram-v2
 - Reprinting or re-sending is audit logged.
 
 ### 7.6 Delivery
-Email PDF (if an email exists), in-app history for the owner (visible in the mobile app), and print from the browser. WhatsApp PDF is added later as one more channel adapter.
+Email PDF (if an email exists), in-app history for the owner (visible in the mobile app), and print from the browser.
+
+**By WhatsApp (step 7.25, user decision 2026-12-16: the file itself, never a link to it).** "Send by WhatsApp" on the invoice page (owner, managers, receptionists; not on a cancelled invoice). WhatsApp takes no file from a web page, so staff finish it in their own WhatsApp:
+- **Phone or tablet:** "Share the PDF" opens the share menu with the PDF in it (Web Share API); they choose WhatsApp and the customer. Only where the browser can share files.
+- **Anywhere, when the customer has a phone:** "Download the PDF and open WhatsApp" saves the PDF and opens the customer's chat with the Invoice message of 9.7, which staff may change; they attach the file. Without a phone, only the download.
+- Both are logged once as the Invoice message of 9.7 (`WHATSAPP`, `SENT`; Gearva trusts the button). Closing the share menu logs nothing. No new API: `GET /v1/invoices/:id/pdf`, `GET .../whatsapp?visitId=` and `POST .../whatsapp-sent`.
+- Sending it automatically needs WhatsApp's paid business service, later as one more channel adapter.
 
 ---
 

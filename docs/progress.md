@@ -82,7 +82,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.21 Next.js security update (16.4.6) | Done | 4485e82 |
 | 7 | 7.22 API packages security update | Done | b34765a |
 | 7 | 7.23 Customers sign in by phone or email; no invite; garage reset | Done | c766ba1 |
-| 7 | 7.24 Staff by phone; links by WhatsApp; backup before a push | Written, awaiting push | |
+| 7 | 7.24 Staff by phone; links by WhatsApp; backup before a push | Done | fffadc7 |
+| 7 | 7.25 Send an invoice by WhatsApp | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3057,6 +3058,29 @@ User requests: add staff by phone and send their link on WhatsApp; send a garage
 
 **Verified:** all API tests (432) and database tests (39) pass; lint, typecheck, format, builds. The built apps in a browser: adding by phone, the message and its number, creating the password, the link used twice, signing in with a local number, resets by WhatsApp from the garage and from admin, Arabic, phone width. The backup on a database of the same version, one update behind (list readable or not), and after a restore.
 
-**Commit:** _(pending)_ "Step 7.24: staff by phone, links by WhatsApp"
+**Commit:** fffadc7 "Step 7.24: staff by phone, links by WhatsApp"
+
+---
+
+## 7.25 Send an invoice by WhatsApp (2026-12-16)
+
+**Summary**
+User request: a button to send the invoice by WhatsApp. User decision: the PDF file itself, not a private link to it. WhatsApp takes no file from a web page, so staff finish it in their own WhatsApp (flow.md 7.6):
+- **Phone or tablet:** "Share the PDF" opens the share menu with the PDF attached; staff choose WhatsApp and the customer.
+- **Computer (and phone, when the customer is not in the list):** "Download the PDF and open WhatsApp" saves it and opens the customer's chat with the invoice message, which can be changed; staff attach the file.
+- The PDF is fetched when the panel opens, because a browser shares only in the moment of a tap. A PDF still being made is waited for.
+- Logged once as the invoice message of 9.7; closing the share menu logs nothing. Owner, managers and receptionists, their own branch (the API's existing rules). No API or database change.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `apps/garage-web/features/invoices/send-invoice.tsx` (new), `invoice-page.tsx` | The button and the panel |
+| `apps/garage-web/messages/en.json`, `ar.json` | `invoice.send` |
+
+**Doc changes:** flow.md 7.6.
+
+**Verified:** lint, typecheck, format, build. The built app in a browser: on a computer the PDF downloads with the invoice's number, the chat opens on the customer's number, one log row; on a phone (share menu simulated) the menu gets the PDF, closing it logs nothing, sharing logs once; phone width, Arabic. A real phone's share menu is to be checked by the user.
+
+**Commit:** _(pending)_ "Step 7.25: send an invoice by WhatsApp"
 
 ---

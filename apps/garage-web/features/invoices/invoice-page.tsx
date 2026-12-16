@@ -18,8 +18,9 @@ import { calendarDate, useDistance, useMoney } from '@/lib/format';
 import { FinishStep } from './finish-step';
 import { CancelForm, EditForm, PaymentForm } from './invoice-forms';
 import { InvoiceStatusPill, useLineName } from './invoice-status';
+import { SendInvoice } from './send-invoice';
 
-type Panel = 'payment' | 'edit' | 'cancel' | 'reissue' | null;
+type Panel = 'payment' | 'edit' | 'cancel' | 'reissue' | 'send' | null;
 
 /** One row of the totals. */
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
@@ -111,6 +112,8 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
       (role === 'MANAGER' && sameDay) ||
       (role === 'MECHANIC' && sameDay && visit.data?.mechanic.id === me?.id));
   const canPay = !cancelled && inv.remainingCents > 0 && role !== undefined && role !== 'MECHANIC';
+  // As every WhatsApp message (flow.md 9.7): not for mechanics.
+  const canSend = !cancelled && role !== undefined && role !== 'MECHANIC';
   const canReissue = cancelled && manages && latest?.id === inv.id;
 
   const nextService = [
@@ -236,6 +239,16 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         </Card>
       )}
 
+      {panel === 'send' && visit.data && (
+        <Card title={t('send.title')}>
+          <SendInvoice
+            invoice={inv}
+            customerId={visit.data.customer.id}
+            hasPhone={visit.data.customer.phone !== null}
+            onClose={() => setPanel(null)}
+          />
+        </Card>
+      )}
       {panel === 'payment' && (
         <PaymentForm invoice={inv} onSaved={onSaved} onClose={() => setPanel(null)} />
       )}
@@ -264,6 +277,16 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
             <Button type="button" disabled={pdf.isPending} onClick={() => pdf.mutate()}>
               {t('printPdf')}
             </Button>
+            {canSend && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={!visit.data}
+                onClick={() => setPanel('send')}
+              >
+                {t('send.button')}
+              </Button>
+            )}
             {canPay && (
               <Button type="button" variant="secondary" onClick={() => setPanel('payment')}>
                 {t('addPayment')}

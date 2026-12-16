@@ -485,6 +485,22 @@
       "PARTIALLY_PAID": "Partly paid",
       "PAID": "Paid",
       "CANCELLED": "Cancelled"
+    },
+    "send": {
+      "button": "Send by WhatsApp",
+      "title": "Send the invoice by WhatsApp",
+      "preparing": "Preparing the PDF… the first time can take up to a minute.",
+      "share": "Share the PDF",
+      "shareHint": "Choose WhatsApp, then the customer, and press send. The PDF is already attached.",
+      "shared": "Shared. Gearva notes that the invoice was sent.",
+      "shareFailed": "Your phone could not share the PDF. Use the other way below.",
+      "otherWay": "Customer not in your WhatsApp list?",
+      "message": "Message",
+      "downloadOpen": "Download the PDF and open WhatsApp",
+      "attachHint": "The customer’s chat opens with this message. Attach the downloaded PDF (drag it in, or the 📎 button), then press send.",
+      "opened": "The PDF is in your downloads and WhatsApp is open. Attach it and press send there. Gearva notes that it was sent.",
+      "noPhone": "This customer has no phone number. Add it on their page (Edit), or download the PDF.",
+      "download": "Download the PDF"
     }
   },
   "invoiceList": {

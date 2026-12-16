@@ -184,7 +184,7 @@ Key/value (`key` PK, `value` jsonb, `updatedById?` admin, `updatedAt`). `gearva_
 The branch count is derived from active `branches` rows (extra branches are billed separately, so the admin sees `COUNT(branches) - 1`).
 
 #### `garage_settings` (1:1 with garage, `garageId` is PK)
-`logoFileId?` (FK to `files`, added in the Phase 3 migration), `brandColor` (default `#111827`), `invoiceNumberFormat` (default `{BRANCH}-{YYYY}-{SEQ:4}`), `termsText?`, `autoSendInvoice` bool (default false), `showLbp` bool (default false), `lbpRate` int? (LBP per 1 USD, display only), `vatEnabled` bool (default false), `vatRatePercent` numeric(5,2)?, `vatNumber?`, `paymentReminderDays` int?, `reminderLeadKm` int (default 500), `reminderLeadDays` int (default 7), `defaultDailyKm` int?, `invoiceEditWindow` (default `SAME_DAY`), `monthlyReminderEnabled` bool (default false, added in Phase 4, flow.md 9.2). Since step 7.4 the three reminder settings are changed only by Gearva's super admins (admin API, platform role); the garage API no longer exposes them.
+`logoFileId?` (FK to `files`, added in the Phase 3 migration), `brandColor` (default `#111827`), `invoiceNumberFormat` (default `{BRANCH}-{YYYY}-{SEQ:4}`), `termsText?`, `autoSendInvoice` bool (default false), `showLbp` bool (default false), `lbpRate` int? (LBP per 1 USD, display only), `vatEnabled` bool (default false), `vatRatePercent` numeric(5,2)?, `vatNumber?`, `paymentReminderDays` int?, `reminderLeadKm` int (default 500; not used since step 7.28, when it became 500 km in every garage: `REMINDER_LEAD_KM` in `contracts`), `reminderLeadDays` int (default 7), `defaultDailyKm` int?, `invoiceEditWindow` (default `SAME_DAY`), `monthlyReminderEnabled` bool (default false, added in Phase 4, flow.md 9.2). Since step 7.4 the reminder settings (`reminderLeadDays`, `monthlyReminderEnabled`) are changed only by Gearva's super admins (admin API, platform role); the garage API no longer exposes them.
 
 `invoiceEditWindow` is added in the Phase 3 migration, together with its enum, because its possible values are defined by the invoice edit rules (flow.md section 7.5). All other columns exist from Phase 1.
 
@@ -260,7 +260,7 @@ The phone number lives on `owners`. Searching a garage's customers by phone join
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
-| garageId | uuid? FK | null = global default (managed in V2); set = garage override |
+| garageId | uuid? FK | null = global default (managed in V2); set = garage override, or a service only this garage offers (step 7.28: `code` starts with `OWN_`, flow.md 11.4) |
 | code | text | `OIL_CHANGE`, `WHEELS`, `STEERING_OIL`, `TRANSMISSION_OIL`, `DIFFERENTIAL_OIL`, `GEAR_OIL`, `BATTERY`, `ENGINE`, `BRAKES`, `AC`, `OTHER` |
 | nameAr / nameEn | text | |
 | defaultIntervalKm | int? | null = time-based only |

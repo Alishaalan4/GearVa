@@ -17,6 +17,12 @@ export const REMINDER_FOLLOW_UPS = 2;
 /** ...each at least this many days after the one before. */
 export const REMINDER_FOLLOW_UP_DAYS = 30;
 
+/**
+ * A service is reminded this many km before it is due, in every garage. It was a setting
+ * of each garage until step 7.28 (user decision 2026-12-15).
+ */
+export const REMINDER_LEAD_KM = 500;
+
 const DAY_MS = 86_400_000;
 
 export interface ReminderState {
@@ -35,7 +41,7 @@ export interface DueCheck {
   estimatedKm: number;
   /** the garage's date today, YYYY-MM-DD */
   today: string;
-  /** garage_settings.reminderLeadKm / reminderLeadDays */
+  /** REMINDER_LEAD_KM and garage_settings.reminderLeadDays */
   leadKm: number;
   leadDays: number;
   now: Date;
@@ -303,13 +309,11 @@ export interface NotificationLogItem {
  * Gearva since step 7.4; any admin reads, super admins change.
  */
 export interface ReminderSettings {
-  reminderLeadKm: number;
   reminderLeadDays: number;
   monthlyReminderEnabled: boolean;
 }
 
 export const updateReminderSettingsSchema = z.object({
-  reminderLeadKm: z.number().int().min(0).max(5000).optional(),
   reminderLeadDays: z.number().int().min(0).max(60).optional(),
   monthlyReminderEnabled: z.boolean().optional(),
 });

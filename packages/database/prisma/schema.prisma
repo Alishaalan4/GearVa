@@ -331,6 +331,7 @@ model GarageSettings {
   vatRatePercent         Decimal?          @map("vat_rate_percent") @db.Decimal(5, 2)
   vatNumber              String?           @map("vat_number")
   paymentReminderDays    Int?              @map("payment_reminder_days")
+  // not used since step 7.28: 500 km in every garage (REMINDER_LEAD_KM)
   reminderLeadKm         Int               @default(500) @map("reminder_lead_km")
   reminderLeadDays       Int               @default(7) @map("reminder_lead_days")
   defaultDailyKm         Int?              @map("default_daily_km")

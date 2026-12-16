@@ -43,3 +43,16 @@ export const announcement: EmailTemplate<AnnouncementEmail> = {
     },
   }),
 };
+
+/** Step 7.28: the same message for the admin's own WhatsApp (flow.md 11.9). */
+export function announcementWhatsapp(
+  data: Omit<AnnouncementEmail, 'name'> & { name: string | null },
+  locale: 'en' | 'ar',
+): string {
+  const { name, garageName, title, body } = data;
+  return (
+    locale === 'en'
+      ? [`Hello${name ? ` ${name}` : ''},`, `*${title}*`, body, `Gearva, for ${garageName}`]
+      : [`مرحباً${name ? ` ${name}` : ''}،`, `*${title}*`, body, `Gearva، إلى ${garageName}`]
+  ).join('\n\n');
+}

@@ -231,6 +231,138 @@ describe('System settings and default service types', () => {
         .patch(`/admin/v1/service-types/${own.id}`, { nameEn: 'Changed' })
         .expect(404);
     });
+
+    it("a default type never takes a code kept for a garage's own services", async () => {
+      await as(superAdmin)
+        .post('/admin/v1/service-types', { ...newType(), code: 'OWN_TINT' })
+        .expect(400);
+    });
+  });
+
+  describe('services of one garage (step 7.28)', () => {
+    const tint = {
+      nameEn: 'Window tint',
+      nameAr: 'تظليل الزجاج',
+      defaultIntervalKm: 16_093,
+      defaultIntervalMonths: 12,
+    };
+
+    it('only that garage gets it, with its interval, up to the reminder', async () => {
+      const g = await createGarageWithOwner(app);
+      const other = await createGarageWithOwner(app);
+      const { cookie } = await staffLogin(app, g.ownerEmail, g.password);
+      const { cookie: otherCookie } = await staffLogin(app, other.ownerEmail, other.password);
+      const url = `/admin/v1/garages/${g.garageId}/service-types`;
+
+      await as(admin).post(url, tint).expect(403);
+      const created = await as(superAdmin).post(url, tint).expect(201);
+      const id: string = created.body.id;
+      expect(created.body).toEqual({ id, ...tint, isActive: true });
+      expect((await as(admin).get(url).expect(200)).body).toEqual([created.body]);
+      expect(
+        await platform.auditLog.count({
+          where: { action: 'admin.garage_service.create', garageId: g.garageId, entityId: id },
+        }),
+      ).toBe(1);
+
+      const names = async (c: string) =>
+        (await as(c).get('/v1/service-types').expect(200)).body.map(
+          (t: { nameEn: string }) => t.nameEn,
+        ) as string[];
+      const mine = await names(cookie);
+      expect(mine.indexOf('Window tint')).toBeGreaterThan(mine.indexOf('Oil change'));
+      expect(mine.indexOf('Window tint')).toBeLessThan(mine.indexOf('Other'));
+      expect(await names(otherCookie)).not.toContain('Window tint');
+
+      // Used on a car in km and one in miles: the same distance, and a reminder each.
+      const customer = await as(cookie)
+        .post('/v1/customers', { name: 'Tint', phone: randomPhone() })
+        .expect(201);
+      for (const [distanceUnit, odometer, due] of [
+        ['KM', 1000, 17_093],
+        ['MI', 1000, 1609 + 16_093],
+      ] as const) {
+        const car = await as(cookie)
+          .post(`/v1/customers/${customer.body.id}/vehicles`, {
+            plate: `T ${id6()}`,
+            make: 'Kia',
+            model: 'Rio',
+            distanceUnit,
+            odometer,
+          })
+          .expect(201);
+        await as(cookie)
+          .post('/v1/visits/quick', {
+            vehicleId: car.body.id,
+            odometer,
+            services: [{ serviceTypeId: id, unitPriceCents: 5000 }],
+          })
+          .expect(201);
+        const reminder = await platform.reminder.findFirstOrThrow({
+          where: { vehicleId: car.body.id },
+        });
+        expect(reminder.serviceTypeId).toBe(id);
+        expect(Math.abs((reminder.nextDueKm ?? 0) - due)).toBeLessThanOrEqual(2);
+        expect(reminder.nextDueDate).not.toBeNull();
+      }
+      // Another garage cannot use it, even with its id.
+      const theirs = await as(otherCookie)
+        .post('/v1/customers', { name: 'Other', phone: randomPhone() })
+        .expect(201);
+      const car = await as(otherCookie)
+        .post(`/v1/customers/${theirs.body.id}/vehicles`, {
+          plate: `T ${id6()}`,
+          make: 'Kia',
+          model: 'Rio',
+          distanceUnit: 'KM',
+          odometer: 10,
+        })
+        .expect(201);
+      await as(otherCookie)
+        .post('/v1/visits/quick', {
+          vehicleId: car.body.id,
+          odometer: 10,
+          services: [{ serviceTypeId: id, unitPriceCents: 5000 }],
+        })
+        .expect(404);
+    });
+
+    it('is changed and hidden on its own garage only, and names do not repeat', async () => {
+      const g = await createGarageWithOwner(app);
+      const other = await createGarageWithOwner(app);
+      const { cookie } = await staffLogin(app, g.ownerEmail, g.password);
+      const url = `/admin/v1/garages/${g.garageId}/service-types`;
+      const own = (await as(superAdmin).post(url, tint).expect(201)).body.id as string;
+      await as(superAdmin)
+        .patch(`/admin/v1/garages/${other.garageId}/service-types/${own}`, { isActive: false })
+        .expect(404);
+      for (const nameEn of ['window TINT', 'oil change']) {
+        const res = await as(superAdmin)
+          .post(url, { ...tint, nameEn, nameAr: 'اسم آخر' })
+          .expect(409);
+        expect(res.body.code).toBe('SERVICE_TYPE_NAME_EXISTS');
+      }
+      const edited = await as(superAdmin)
+        .patch(`${url}/${own}`, { nameEn: 'Tint', defaultIntervalKm: null })
+        .expect(200);
+      expect(edited.body).toMatchObject({
+        nameEn: 'Tint',
+        defaultIntervalKm: null,
+        defaultIntervalMonths: 12,
+      });
+      expect(
+        (await platform.serviceType.findUniqueOrThrow({ where: { id: own } })).defaultIntervalMi,
+      ).toBeNull();
+      await as(superAdmin).patch(`${url}/${own}`, { isActive: false }).expect(200);
+      const list = await as(cookie).get('/v1/service-types').expect(200);
+      expect(list.body.map((t: { id: string }) => t.id)).not.toContain(own);
+      // A global type is not one of the garage's.
+      const oil = await platform.serviceType.findFirstOrThrow({
+        where: { garageId: null, code: 'OIL_CHANGE' },
+      });
+      await as(superAdmin).patch(`${url}/${oil.id}`, { nameEn: 'Hacked' }).expect(404);
+      await as(superAdmin).get(`/admin/v1/garages/${randomUUID()}/service-types`).expect(404);
+    });
   });
 });
 

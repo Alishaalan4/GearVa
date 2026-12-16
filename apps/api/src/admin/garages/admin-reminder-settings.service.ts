@@ -12,7 +12,6 @@ import { requireSuperAdmin } from '../admin-roles';
 
 function toSettings(settings: GarageSettings): ReminderSettings {
   return {
-    reminderLeadKm: settings.reminderLeadKm,
     reminderLeadDays: settings.reminderLeadDays,
     monthlyReminderEnabled: settings.monthlyReminderEnabled,
   };

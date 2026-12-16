@@ -20,11 +20,12 @@ import { Pager } from '@/components/pager';
 import { useAdmin } from '@/features/auth/use-admin';
 import { api, apiPost } from '@/lib/api';
 import { useDates } from '@/lib/format';
+import { WhatsappGarages } from './whatsapp-garages';
 
 /**
  * flow.md 11.9 (step 5.10): messages from Gearva to garages, super admins only. A banner
  * at the top of garage-web for every staff member until they close it (or until the last
- * day), and an email to each garage owner if chosen.
+ * day), an email to each garage owner if chosen, and WhatsApp one garage at a time (7.28).
  */
 export function AnnouncementsPage() {
   const t = useTranslations('announcements');
@@ -32,6 +33,7 @@ export function AnnouncementsPage() {
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
+  const [whatsappFor, setWhatsappFor] = useState<string | null>(null);
   if (!admin.data) return null;
   if (admin.data.role !== 'SUPER_ADMIN') return <Alert>{t('superOnly')}</Alert>;
 
@@ -48,6 +50,8 @@ export function AnnouncementsPage() {
             setWriting(false);
             void queryClient.invalidateQueries({ queryKey: ['announcements'] });
             setNotice(t('sent', { garages: sent.garages }));
+            // The next thing to do: the same message on WhatsApp, below.
+            setWhatsappFor(sent.id);
           }}
           onCancel={() => setWriting(false)}
         />
@@ -61,7 +65,7 @@ export function AnnouncementsPage() {
           {t('write')}
         </Button>
       )}
-      <SentList />
+      <SentList whatsappFor={whatsappFor} onWhatsapp={setWhatsappFor} />
     </div>
   );
 }
@@ -267,7 +271,13 @@ function GaragePicker({
   );
 }
 
-function SentList() {
+function SentList({
+  whatsappFor,
+  onWhatsapp,
+}: {
+  whatsappFor: string | null;
+  onWhatsapp: (id: string | null) => void;
+}) {
   const t = useTranslations('announcements');
   const { dateTime, date } = useDates();
   const queryClient = useQueryClient();
@@ -297,15 +307,24 @@ function SentList() {
                     {dateTime(m.createdAt)} · {m.sentBy.name}
                   </p>
                 </div>
-                {m.showing && (
+                <div className="flex flex-wrap gap-2">
                   <Button
                     variant="secondary"
-                    disabled={end.isPending}
-                    onClick={() => end.mutate(m.id)}
+                    aria-expanded={whatsappFor === m.id}
+                    onClick={() => onWhatsapp(whatsappFor === m.id ? null : m.id)}
                   >
-                    {t('takeDown')}
+                    {whatsappFor === m.id ? t('whatsappClose') : t('whatsappOpen')}
                   </Button>
-                )}
+                  {m.showing && (
+                    <Button
+                      variant="secondary"
+                      disabled={end.isPending}
+                      onClick={() => end.mutate(m.id)}
+                    >
+                      {t('takeDown')}
+                    </Button>
+                  )}
+                </div>
               </div>
               <p className="whitespace-pre-line text-sm">{m.body}</p>
               <p className="text-xs text-muted">
@@ -324,8 +343,10 @@ function SentList() {
                         failed: m.emails.failed,
                       })
                     : t('noEmail'),
+                  t('whatsappCount', { count: m.whatsapp }),
                 ].join(' · ')}
               </p>
+              {whatsappFor === m.id && <WhatsappGarages announcementId={m.id} />}
             </li>
           ))}
         </ul>

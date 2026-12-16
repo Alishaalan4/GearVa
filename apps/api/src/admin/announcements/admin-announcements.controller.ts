@@ -47,6 +47,17 @@ export class AdminAnnouncementsController {
     return this.announcements.get(announcementId);
   }
 
+  /** Step 7.28: opened on the admin's own WhatsApp for one garage. */
+  @Post(':announcementId/garages/:garageId/whatsapp')
+  @HttpCode(HttpStatus.OK)
+  @Audit('admin.announcement.whatsapp', 'announcement')
+  whatsapp(
+    @Param('announcementId', ParseUUIDPipe) announcementId: string,
+    @Param('garageId', ParseUUIDPipe) garageId: string,
+  ): Promise<AnnouncementDetail> {
+    return this.announcements.whatsappOpened(announcementId, garageId);
+  }
+
   /** Takes the banner down everywhere now. */
   @Post(':announcementId/end')
   @HttpCode(HttpStatus.OK)

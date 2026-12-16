@@ -1,4 +1,10 @@
-import { type CarStatus, estimateCurrentKm, localDate, nextServiceStatus } from '@gearva/contracts';
+import {
+  REMINDER_LEAD_KM,
+  type CarStatus,
+  estimateCurrentKm,
+  localDate,
+  nextServiceStatus,
+} from '@gearva/contracts';
 import type { TenantTx } from '@gearva/database';
 import { fromDbDate } from '../maintenance/records.service';
 
@@ -67,7 +73,7 @@ export async function carStatuses(
           now,
         }),
         today,
-        leadKm: settings?.reminderLeadKm ?? 500,
+        leadKm: REMINDER_LEAD_KM,
         leadDays: settings?.reminderLeadDays ?? 7,
       },
     );

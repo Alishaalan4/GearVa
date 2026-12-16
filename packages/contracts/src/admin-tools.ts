@@ -110,12 +110,26 @@ export interface AnnouncementItem {
   garages: number;
   /** of the emails written for this message */
   emails: { sent: number; failed: number; queued: number };
+  /** garages it was opened for on WhatsApp (step 7.28) */
+  whatsapp: number;
   /** staff members who closed the banner */
   dismissals: number;
 }
 
+export interface AnnouncementGarage {
+  id: string;
+  name: string;
+  status: GarageStatus;
+  /** the active owner */
+  ownerName: string | null;
+  /** to the owner's phone, else the garage's, in the owner's language; digits only for wa.me */
+  whatsapp: { phone: string; text: string };
+  /** when an admin last opened it on WhatsApp */
+  whatsappAt: string | null;
+}
+
 export interface AnnouncementDetail extends AnnouncementItem {
-  garageList: { id: string; name: string; status: GarageStatus }[];
+  garageList: AnnouncementGarage[];
 }
 
 /** garage-web: the banners for the signed-in staff member. */

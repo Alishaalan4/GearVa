@@ -1,5 +1,6 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
+  REMINDER_LEAD_KM,
   ERROR_CODES,
   type OwnerInvoiceDetail,
   type OwnerInvoiceItem,
@@ -324,7 +325,7 @@ export class OwnerReadService {
     const check = {
       estimatedKm,
       today,
-      leadKm: settings?.reminderLeadKm ?? 500,
+      leadKm: REMINDER_LEAD_KM,
       leadDays: settings?.reminderLeadDays ?? 7,
     };
 

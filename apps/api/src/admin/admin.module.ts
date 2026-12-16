@@ -13,6 +13,8 @@ import { AdminAuditController } from './audit/admin-audit.controller';
 import { AdminAuditService } from './audit/admin-audit.service';
 import { AdminBranchesController } from './garages/admin-branches.controller';
 import { AdminBranchesService } from './garages/admin-branches.service';
+import { AdminGarageServicesController } from './garages/admin-garage-services.controller';
+import { AdminGarageServicesService } from './garages/admin-garage-services.service';
 import { AdminGaragesController } from './garages/admin-garages.controller';
 import { AdminReminderSettingsController } from './garages/admin-reminder-settings.controller';
 import { AdminReminderSettingsService } from './garages/admin-reminder-settings.service';
@@ -36,6 +38,7 @@ import {
     AdminGaragesController,
     AdminBranchesController,
     AdminReminderSettingsController,
+    AdminGarageServicesController,
     AdminSettingsController,
     AdminServiceTypesController,
     AdminMonitoringController,
@@ -50,6 +53,7 @@ import {
     AdminGaragesService,
     AdminBranchesService,
     AdminReminderSettingsService,
+    AdminGarageServicesService,
     AdminSubscriptionsService,
     AdminServiceTypesService,
     AdminMonitoringService,

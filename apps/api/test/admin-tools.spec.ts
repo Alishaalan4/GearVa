@@ -176,37 +176,34 @@ describe('Super admin tools (step 5.10)', () => {
     const url = `/admin/v1/garages/${g.garageId}/reminder-settings`;
     const read = await as(regular.cookie).get(url).expect(200);
     expect(read.body).toEqual({
-      reminderLeadKm: 500,
       reminderLeadDays: 7,
       monthlyReminderEnabled: false,
     });
-    const refused = await as(regular.cookie).patch(url, { reminderLeadKm: 800 }).expect(403);
+    const refused = await as(regular.cookie).patch(url, { reminderLeadDays: 8 }).expect(403);
     expect(refused.body.code).toBe('FORBIDDEN');
 
     const changed = await su()
-      .patch(url, { reminderLeadKm: 800, reminderLeadDays: 10, monthlyReminderEnabled: true })
+      .patch(url, { reminderLeadDays: 10, monthlyReminderEnabled: true })
       .expect(200);
     expect(changed.body).toEqual({
-      reminderLeadKm: 800,
       reminderLeadDays: 10,
       monthlyReminderEnabled: true,
     });
     const row = await platform.garageSettings.findUniqueOrThrow({
       where: { garageId: g.garageId },
     });
-    expect(row).toMatchObject({ reminderLeadKm: 800, reminderLeadDays: 10 });
+    expect(row).toMatchObject({ reminderLeadDays: 10 });
     // Another garage is untouched, and the audit row names this one.
     const otherRow = await platform.garageSettings.findUniqueOrThrow({
       where: { garageId: other.garageId },
     });
-    expect(otherRow.reminderLeadKm).toBe(500);
+    expect(otherRow.reminderLeadDays).toBe(7);
     expect(
       await platform.auditLog.count({
         where: { action: 'admin.reminder_settings.update', garageId: g.garageId },
       }),
     ).toBe(1);
 
-    await su().patch(url, { reminderLeadKm: -1 }).expect(400);
     await su().patch(url, { reminderLeadDays: 61 }).expect(400);
     await su().get(`/admin/v1/garages/${randomUUID()}/reminder-settings`).expect(404);
     // The garage app no longer has them.
@@ -265,6 +262,73 @@ describe('Super admin tools (step 5.10)', () => {
         dismissals: 1,
         emails: { sent: expect.any(Number), queued: expect.any(Number), failed: 0 },
       });
+    });
+
+    it('on WhatsApp: one text for each garage, marked when opened (step 7.28)', async () => {
+      await platform.user.update({
+        where: { id: g.ownerId },
+        data: { phone: `+96171${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}` },
+      });
+      const owner = await platform.user.findUniqueOrThrow({ where: { id: g.ownerId } });
+      const sent = await su()
+        .post('/admin/v1/announcements', {
+          title: 'New prices',
+          body: 'From January.',
+          audience: { kind: 'SELECTED', garageIds: [g.garageId, other.garageId] },
+          sendEmail: true,
+        })
+        .expect(201);
+      const url = `/admin/v1/announcements/${sent.body.id}`;
+      const of = (body: { garageList: { id: string }[] }, id: string) =>
+        body.garageList.find((x) => x.id === id);
+      expect(sent.body.whatsapp).toBe(0);
+      expect(of(sent.body, g.garageId)).toMatchObject({
+        ownerName: 'Test Owner',
+        whatsapp: {
+          phone: owner.phone?.slice(1),
+          text: expect.stringMatching(/^Hello Test Owner,[^]*\*New prices\*[^]*From January\./),
+        },
+        whatsappAt: null,
+      });
+      // No phone of the owner: the garage's.
+      expect(of(sent.body, other.garageId)).toMatchObject({ whatsapp: { phone: '9610000000' } });
+
+      const open = `${url}/garages/${g.garageId}/whatsapp`;
+      await as(regular.cookie).post(open).expect(403);
+      await su().post(open).expect(200);
+      const again = await su().post(open).expect(200);
+      expect(again.body.whatsapp).toBe(1);
+      expect(again.body.emails.failed).toBe(0);
+      expect(of(again.body, g.garageId)).toMatchObject({ whatsappAt: expect.any(String) });
+      expect(of(again.body, other.garageId)).toMatchObject({ whatsappAt: null });
+      const rows = await platform.notification.findMany({
+        where: { refId: sent.body.id, channel: 'WHATSAPP' },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ garageId: g.garageId, userId: g.ownerId, status: 'SENT' });
+      // A garage that did not get the message.
+      const third = await createGarageWithOwner(app);
+      await su().post(`${url}/garages/${third.garageId}/whatsapp`).expect(404);
+    });
+
+    it('no email is written for an owner who has only a phone', async () => {
+      const third = await createGarageWithOwner(app);
+      await platform.user.update({
+        where: { id: third.ownerId },
+        data: {
+          email: null,
+          phone: `+96176${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`,
+        },
+      });
+      const sent = await su()
+        .post('/admin/v1/announcements', {
+          title: 'Hello',
+          body: 'To a phone only owner.',
+          audience: { kind: 'SELECTED', garageIds: [third.garageId] },
+          sendEmail: true,
+        })
+        .expect(201);
+      expect(sent.body.emails).toEqual({ sent: 0, queued: 0, failed: 0 });
     });
 
     it('a status audience, no email, and ending the banner early', async () => {

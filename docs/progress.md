@@ -85,7 +85,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.24 Staff by phone; links by WhatsApp; backup before a push | Done | fffadc7 |
 | 7 | 7.25 Send an invoice by WhatsApp | Done | b494288 |
 | 7 | 7.26 Messages and reminders by WhatsApp, app or email | Done | 46dbe55 |
-| 7 | 7.27 Send an offer to the customers; offers per branch | Written, awaiting push | |
+| 7 | 7.27 Send an offer to the customers; offers per branch | Done | eb8060b |
+| 7 | 7.28 Admin: services of one garage, no km setting, messages by WhatsApp | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3137,6 +3138,34 @@ User request: send an offer to the garage's customers. Decisions: only the branc
 
 **Verified:** 460 API tests and 39 database tests pass; lint, typecheck, format, builds. The built app in a browser: an offer for all branches sent to one branch, a branch manager's own offer, phone width, Arabic. A push on a real phone waits for a test build of the app.
 
-**Commit:** _(pending)_ "Step 7.27: send an offer to the customers, offers per branch"
+**Commit:** eb8060b "Step 7.27: send an offer to the customers, offers per branch"
+
+---
+
+## 7.28 Admin: services of one garage, no km setting, messages by WhatsApp (2026-12-16)
+
+**Summary**
+User requests for the admin app.
+- **Services of one garage only:** on the garage's page, a super admin adds a service (English and Arabic name, optional km and months). Only that garage gets the button, after the default services. It can be changed or hidden; what was recorded stays.
+- **The "km before" setting is gone** from the garage's Reminders card. A service is reminded 500 km before it is due in every garage; a garage that had another number now uses 500. The days setting stays.
+- **Messages by WhatsApp:** after sending a message, the page lists its garages with one button each, which opens the admin's own WhatsApp with the text ready and marks the garage.
+- Fixed: a garage owner who has only a phone (possible since 7.24) was counted as a failed email in Messages.
+- No database change: the old column stays, unused, so the live site keeps working while it updates.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/contracts/src/system-settings.ts`, `reminders.ts`, `admin-tools.ts`, `errors.ts` | Garage services, the fixed 500 km, WhatsApp on messages |
+| `apps/api/src/admin/garages/admin-garage-services.*` (new), `admin-reminder-settings.service.ts`, `admin.module.ts` | The endpoints |
+| `apps/api/src/admin/announcements/*`, `notifications/templates/announcement.ts` | WhatsApp texts and marks, the email fix |
+| `apps/api/src/reminders/reminders.service.ts`, `vehicles/car-status.ts`, `owners/owner-read.service.ts` | 500 km everywhere |
+| `apps/admin/features/garages/garage-services-card.tsx`, `announcements/whatsapp-garages.tsx` (new), `reminder-settings-card.tsx`, `garage-detail.tsx`, `announcements-page.tsx`, `messages` | The screens |
+| `apps/api/test/admin-settings.spec.ts`, `admin-tools.spec.ts` | 5 new tests |
+
+**Doc changes:** flow.md 1, 1.1, 2.4, 3, 9.1, 11.4, 11.9; database.md 4.2, 4.4; README (defaults).
+
+**Verified:** all 465 API tests pass; lint, typecheck, format, builds. The built apps in a browser: a service added in the admin and its button in the garage app, the Reminders card, a message opened on WhatsApp and marked, phone width, Arabic.
+
+**Commit:** _(pending)_ "Step 7.28: services of one garage, fixed 500 km, admin messages by WhatsApp"
 
 ---

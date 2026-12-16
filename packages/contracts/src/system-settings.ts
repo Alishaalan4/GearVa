@@ -106,6 +106,9 @@ export function readSystemSettings(rows: { key: string; value: unknown }[]): Sys
 // Default service types (flow.md 11.4): the global rows every garage starts from.
 // ---------------------------------------------------------------------------
 
+/** The codes of the services only one garage offers (step 7.28); Gearva makes them. */
+export const GARAGE_SERVICE_PREFIX = 'OWN_';
+
 const interval = z.number().int().min(1).max(1_000_000).nullable();
 const serviceTypeFields = {
   nameEn: z.string().trim().min(2).max(80),
@@ -125,7 +128,8 @@ export const createGlobalServiceTypeSchema = z.object({
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[A-Z][A-Z0-9_]{1,39}$/, 'Letters, digits and _, starting with a letter'),
+    .regex(/^[A-Z][A-Z0-9_]{1,39}$/, 'Letters, digits and _, starting with a letter')
+    .refine((v) => !v.startsWith(GARAGE_SERVICE_PREFIX), 'Kept for the services of one garage'),
   sortOrder: serviceTypeFields.sortOrder.default(0),
   isActive: serviceTypeFields.isActive.default(true),
 });
@@ -152,4 +156,29 @@ export interface GlobalServiceTypeItem {
   isActive: boolean;
   /** garages that have their own override of this type */
   overrideCount: number;
+}
+
+// ---------------------------------------------------------------------------
+// Services of one garage (step 7.28, flow.md 11.4), added on the garage's admin page
+// ---------------------------------------------------------------------------
+
+/** POST /admin/v1/garages/:garageId/service-types (super admin). */
+export const createGarageServiceSchema = z.object({
+  nameEn: serviceTypeFields.nameEn,
+  nameAr: serviceTypeFields.nameAr,
+  /** null = no reminder by km; cars in miles use the same distance */
+  defaultIntervalKm: interval,
+  defaultIntervalMonths: serviceTypeFields.defaultIntervalMonths,
+});
+export type CreateGarageServiceInput = z.infer<typeof createGarageServiceSchema>;
+
+/** PATCH .../service-types/:serviceTypeId: isActive false hides it from the garage. */
+export const updateGarageServiceSchema = createGarageServiceSchema
+  .extend({ isActive: serviceTypeFields.isActive })
+  .partial();
+export type UpdateGarageServiceInput = z.infer<typeof updateGarageServiceSchema>;
+
+export interface GarageServiceItem extends CreateGarageServiceInput {
+  id: string;
+  isActive: boolean;
 }

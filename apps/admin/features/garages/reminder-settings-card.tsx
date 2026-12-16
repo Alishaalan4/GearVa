@@ -1,6 +1,10 @@
 'use client';
 
-import { type ReminderSettings, updateReminderSettingsSchema } from '@gearva/contracts';
+import {
+  REMINDER_LEAD_KM,
+  type ReminderSettings,
+  updateReminderSettingsSchema,
+} from '@gearva/contracts';
 import { Alert, Button, Card, Field, Input } from '@gearva/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFormatter, useTranslations } from 'next-intl';
@@ -10,8 +14,7 @@ import { useAdmin } from '@/features/auth/use-admin';
 import { useSystemSettings } from '@/features/settings/use-system-settings';
 import { api, apiPatch } from '@/lib/api';
 
-/** The km an example service is due at, and its due date, for the live explanations. */
-const EXAMPLE_KM = 85_000;
+/** The due date of an example service, for the live explanation. */
 const EXAMPLE_DUE_DATE = '2027-03-01';
 
 /**
@@ -64,17 +67,14 @@ function SettingsForm({
   const t = useTranslations('reminderAdmin');
   const format = useFormatter();
   const queryClient = useQueryClient();
-  const [leadKm, setLeadKm] = useState(String(settings.reminderLeadKm));
   const [leadDays, setLeadDays] = useState(String(settings.reminderLeadDays));
   const [monthly, setMonthly] = useState(settings.monthlyReminderEnabled);
   const [saved, setSaved] = useState(false);
 
   const parsed = updateReminderSettingsSchema.safeParse({
-    reminderLeadKm: /^\d+$/.test(leadKm) ? Number(leadKm) : -1,
     reminderLeadDays: /^\d+$/.test(leadDays) ? Number(leadDays) : -1,
     monthlyReminderEnabled: monthly,
   });
-  const kmOk = /^\d+$/.test(leadKm) && Number(leadKm) <= 5000;
   const daysOk = /^\d+$/.test(leadDays) && Number(leadDays) <= 60;
 
   const save = useMutation({
@@ -91,9 +91,7 @@ function SettingsForm({
     if (parsed.success) save.mutate(parsed.data);
   };
 
-  // The live examples follow what is typed (only when it is a valid number).
-  const km = (n: number) => format.number(n);
-  const fromKm = kmOk ? EXAMPLE_KM - Number(leadKm) : null;
+  // The live example follows what is typed (only when it is a valid number).
   const fromDate = daysOk
     ? (() => {
         const d = new Date(`${EXAMPLE_DUE_DATE}T12:00:00Z`);
@@ -109,41 +107,22 @@ function SettingsForm({
   return (
     <form className="space-y-4" noValidate onSubmit={submit}>
       <fieldset disabled={!canChange} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1">
-            <Field label={t('leadKm')} error={kmOk ? undefined : t('leadKmInvalid')}>
-              <Input
-                inputMode="numeric"
-                dir="ltr"
-                value={leadKm}
-                aria-invalid={!kmOk}
-                onChange={(e) => setLeadKm(e.target.value.trim())}
-              />
-            </Field>
-            <p className="text-xs text-muted">{t('leadKmHelp')}</p>
-            {fromKm !== null && (
-              <p className="rounded-lg bg-soft px-3 py-2 text-xs">
-                {t('leadKmExample', { due: km(EXAMPLE_KM), from: km(fromKm) })}
-              </p>
-            )}
-          </div>
-          <div className="space-y-1">
-            <Field label={t('leadDays')} error={daysOk ? undefined : t('leadDaysInvalid')}>
-              <Input
-                inputMode="numeric"
-                dir="ltr"
-                value={leadDays}
-                aria-invalid={!daysOk}
-                onChange={(e) => setLeadDays(e.target.value.trim())}
-              />
-            </Field>
-            <p className="text-xs text-muted">{t('leadDaysHelp')}</p>
-            {fromDate && (
-              <p className="rounded-lg bg-soft px-3 py-2 text-xs">
-                {t('leadDaysExample', { due: dueDate, from: fromDate })}
-              </p>
-            )}
-          </div>
+        <div className="space-y-1">
+          <Field label={t('leadDays')} error={daysOk ? undefined : t('leadDaysInvalid')}>
+            <Input
+              inputMode="numeric"
+              dir="ltr"
+              value={leadDays}
+              aria-invalid={!daysOk}
+              onChange={(e) => setLeadDays(e.target.value.trim())}
+            />
+          </Field>
+          <p className="text-xs text-muted">{t('leadDaysHelp')}</p>
+          {fromDate && (
+            <p className="rounded-lg bg-soft px-3 py-2 text-xs">
+              {t('leadDaysExample', { due: dueDate, from: fromDate })}
+            </p>
+          )}
         </div>
         <p className="text-xs text-muted">{t('firstOfBoth')}</p>
 
@@ -184,6 +163,7 @@ function SharedRules() {
     <div className="space-y-1 rounded-lg border border-line p-3 text-xs">
       <p className="font-medium">{t('sharedTitle')}</p>
       <ul className="list-disc space-y-1 ps-4 text-muted">
+        <li>{t('ruleKm', { km: REMINDER_LEAD_KM })}</li>
         <li>{t('ruleChannel')}</li>
         <li>
           {t('ruleDaytime', {

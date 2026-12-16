@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import {
+  REMINDER_LEAD_KM,
   estimateCurrentKm,
   fromKm,
   localDate,
@@ -253,7 +254,7 @@ export class RemindersService implements OnApplicationBootstrap {
         {
           estimatedKm,
           today,
-          leadKm: settings.reminderLeadKm,
+          leadKm: REMINDER_LEAD_KM,
           leadDays: settings.reminderLeadDays,
           now,
           followUps: system.reminderFollowUps,
@@ -269,7 +270,7 @@ export class RemindersService implements OnApplicationBootstrap {
         {
           estimatedKm,
           today,
-          leadKm: settings.reminderLeadKm,
+          leadKm: REMINDER_LEAD_KM,
           leadDays: settings.reminderLeadDays,
         },
       );

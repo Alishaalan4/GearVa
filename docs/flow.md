@@ -34,7 +34,7 @@ How the system behaves, step by step. `database.md` defines the tables used here
 | Reset a customer's app password (section 2.4) | yes | yes | no | no |
 | Offers and broadcasts | yes | yes | no | no |
 | Staff, garage settings, branch name/address/phone | yes | no | no | no |
-| Reminder settings (lead km and days, monthly reminder): set by Gearva, section 9.5 | no | no | no | no |
+| Reminder settings (lead days, monthly reminder): set by Gearva, section 9.5 | no | no | no | no |
 | Add a branch, switch a branch on or off (Gearva super admin only, section 11.7) | no | no | no | no |
 | See every branch (section 1.1) | yes | only a manager of all branches | no, own branch only | no, own branch only |
 
@@ -52,7 +52,7 @@ This matrix is enforced by a `RolesGuard` in the API. The web app hides what a r
 - **One reminder per car and service:** a service done at any branch completes the open reminder for it, whichever branch made it, so nobody is reminded of work already done (user decision 2026-12-15). The earlier branch then shows "No reminder".
 - People of all branches see each customer's branches, the home one first, on the list and the customer page (garages with 2 or more branches; `branches`, empty for branch staff), and can filter the list by branch (`GET /v1/customers?branchId=`; for branch staff it changes nothing).
 - **Offers (step 7.27):** an offer is for one branch or the whole garage. A branch manager makes offers for their own branch only, sees the garage-wide ones read-only, and never another branch's; sending reaches only their own customers (section 10).
-- Not per branch: service types, autocomplete suggestions and garage settings belong to the whole garage.
+- Not per branch: service types (also those of one garage, 11.4), autocomplete suggestions and garage settings belong to the whole garage.
 - Tests: `apps/api/test/branches.spec.ts`.
 
 ---
@@ -134,7 +134,7 @@ Details (step 6.2):
 - Login failures count per email as for staff (10, then 15 minutes), on top of 10 per minute per IP. Changing the password or deleting the account needs the current password and counts the same way.
 - Forgot password: one email per phone or email typed per minute. The notification row belongs to a garage that has this very email for the person, so a garage's log does not show an email it never had. It uses the `password-reset` template and the owner set-password page.
 - Changing the password keeps the current session and ends the others. Deleting the account clears the email, password, link and `passwordSetAt` and ends every session; the garage then sees the customer as `INVITED` again (its earlier invite date) and may invite them again.
-- Step 6.3, reading: cars, history, invoices, PDFs and logos go through `OwnerDb` and the `owner_read` policies, and the code filters by owner too. A car or invoice shows while the person is a live customer of a garage that exists; a locked garage still shows. The next-service status uses the reminder scan's rule (`nextServiceStatus` in `contracts`, next to `reminderRound`), with the garage's lead km and days, so the app and the reminders agree. Service names and detail labels follow `Accept-Language`, else the owner's language. A PDF that is not ready is queued for the invoice's garage and answers `INVOICE_PDF_NOT_READY`. Reading writes no audit rows (README 5.6: mutations only).
+- Step 6.3, reading: cars, history, invoices, PDFs and logos go through `OwnerDb` and the `owner_read` policies, and the code filters by owner too. A car or invoice shows while the person is a live customer of a garage that exists; a locked garage still shows. The next-service status uses the reminder scan's rule (`nextServiceStatus` in `contracts`, next to `reminderRound`), with 500 km and the garage's lead days, so the app and the reminders agree. Service names and detail labels follow `Accept-Language`, else the owner's language. A PDF that is not ready is queued for the invoice's garage and answers `INVOICE_PDF_NOT_READY`. Reading writes no audit rows (README 5.6: mutations only).
 - Audit actions (actor `OWNER`, no garage): `owner.login`, `owner.session.refresh`, `owner.logout`, `owner.update`, `owner.change_password`, `owner.delete_account`; `owner.preferences` carries the garage. A forgot-password request has no actor and writes no row.
 
 ### 2.5 Subscription lock
@@ -209,7 +209,7 @@ API (step 2.3): `GET /v1/search?q=` (2 to 40 characters, `page`, `pageSize`, 60 
 
 Step 7.12 (user request 2026-12-12, from the user's demo): the search page opens with **every car of the garage** (the box may be empty: `q` is 0 to 40 characters; empty lists all, the most recently seen car first), and the box also matches **a name** anywhere in it (from 2 characters with a letter, any case). Each car carries a **status**, by the reminder rule (`nextServiceStatus`, 9.1, the same as the owner app): the car's estimated km (5.2) against each open service or recommended reminder (a warranty end does not count), with the garage's lead km and days; the car shows the worst one:
 - **Overdue:** the due km is reached or the due date has passed.
-- **Due soon:** within the lead (500 km or 7 days by default, set per garage by Gearva, 9.5).
+- **Due soon:** within the lead (500 km in every garage; 7 days by default, set per garage by Gearva, 9.5).
 - **OK:** a next service exists and is not close.
 - **No reminder** ("No services" until step 7.19): no open reminder. Either nothing was done yet, or the next service was done since, perhaps at another branch, so the customer needs no reminder here.
 
@@ -438,7 +438,7 @@ reminder.status is ACTIVE, or SENT with a follow-up due:
     and lastNotifiedAt <= now - REMINDER_FOLLOW_UP_DAYS (30)
 garage_customer.remindersOptOut is false (and the customer is not deleted)
 estimatedKm = estimate for the vehicle (section 5.2)
-dueByKm   = nextDueKm   != null and estimatedKm >= nextDueKm   - reminderLeadKm
+dueByKm   = nextDueKm   != null and estimatedKm >= nextDueKm   - 500 (REMINDER_LEAD_KM, every garage)
 dueByDate = nextDueDate != null and today       >= nextDueDate - reminderLeadDays
 dueByKm or dueByDate
 ```
@@ -603,6 +603,8 @@ How it works (step 5.5):
 ### 11.4 System settings
 Default service types (Arabic and English names, default km/miles/months intervals, which garages can override), default invoice template and message wording, notification templates, reminder rules (daytime window, follow-ups, fair-use cap), the default daily km, trial days, subscription prices. All stored in `system_settings` / `service_types`, never hardcoded. Phase 5 moves the values that are constants in `contracts` until then (README 7, flow.md 9) into `system_settings`, with the same defaults. Step 5.3: the settings are trial days, the yearly and extra-branch prices, the reminder daytime window, follow-ups and follow-up days, the monthly reminder cap per garage, and the default daily km (`packages/contracts/src/system-settings.ts`). Every admin reads them (`GET /admin/v1/settings`); only a **super admin** changes them (`PATCH`), as they affect every garage, and every change is audit logged. Each API process keeps them for a minute, so a change applies everywhere within a minute; a missing or bad stored value falls back to its default. The default service types: `GET /admin/v1/service-types` (with how many garages override each), and for super admins `POST` (a new type with its own code, which never changes; it can be created hidden) and `PATCH .../:id` (names, intervals, order, hidden or offered). Changing a default never changes a garage's override, and records already saved keep their due values.
 
+**Services of one garage only (step 7.28, user request 2026-12-15).** On the garage's admin page, a super admin adds services that only this garage offers (any admin sees them): English and Arabic name, and optionally the next one after how many km and months. Cars in miles use the same distance. They show in that garage's service buttons after the default ones and before "Other", and work like any service: price, invoice, next due, reminder, history, owner app. No other garage sees or can use one. They can be changed and hidden, never deleted: what was recorded keeps its name, and its reminders still go out. A name the garage already has is refused (`SERVICE_TYPE_NAME_EXISTS`). The code is made by the API and starts with `OWN_`, which no default service may use. API: `GET`, `POST /admin/v1/garages/:garageId/service-types`, `PATCH .../:serviceTypeId`; audit actions `admin.garage_service.create`, `admin.garage_service.update`.
+
 ### 11.6 Applications and the public website (decision 2026-10-29, placed 2026-11-09)
 The public website is a few pages inside `garage-web` (no separate app): a landing page with what Gearva does and the prices (from `system_settings`), and an **Apply** form. A visitor who is not signed in and opens the app's start page sees the landing page, which links to sign in.
 
@@ -641,7 +643,8 @@ The super admin's page for every account in Gearva. **Super admins only**: the p
 Gearva tells garages about maintenance, new features or a payment change. **Super admins only** (page and API).
 - **Audience:** every garage with the chosen statuses (`TRIAL`, `ACTIVE`, `EXPIRED`, `SUSPENDED`; all four = every garage), or garages picked by hand (up to 500). Deleted garages never; a garage that opens after the message does not get it. No match → `409 NO_GARAGES_MATCH`.
 - **Banner** (always): at the top of every garage-web page for every staff member of those garages, until that person closes it (`POST /v1/announcements/:id/dismiss`, for themselves only) or until the optional last day (Beirut) ends. At most 5 at once, newest first. An admin in "View as" sees them without a close button. `GET /v1/announcements`.
-- **Email** (optional, on by default): one email to each active OWNER of each garage, template `announcement`, type `ANNOUNCEMENT`, logged under that garage (it shows in the garage's notification log) and sent by the normal queue. The admin writes the title and text once, in the language the garages read; only the greeting and the closing line follow the owner's language.
+- **Email** (optional, on by default): one email to each active OWNER of each garage who has an email (one with only a phone gets the banner and WhatsApp), template `announcement`, type `ANNOUNCEMENT`, logged under that garage (it shows in the garage's notification log) and sent by the normal queue. The admin writes the title and text once, in the language the garages read; only the greeting and the closing line follow the owner's language.
+- **WhatsApp** (step 7.28, user request 2026-12-15): after sending, or later with **Send by WhatsApp** on a sent message, the page lists its garages with one button each. A tap opens the admin's own WhatsApp with the message ready, greeting the owner in their language, to the owner's phone or else the garage's; the admin presses send there. The tap is logged under that garage (channel `WHATSAPP`, one row per garage and message, the time of the last tap) and the garage is marked, so nobody is written to twice by accident. `POST /admin/v1/announcements/:id/garages/:garageId/whatsapp`, audit action `admin.announcement.whatsapp`.
 - **Admin page "Messages":** write and send; the list of sent messages with their garages, banner state, how many people closed it, and the emails sent, waiting and failed; **Take the banner down** ends it everywhere at once (`POST /admin/v1/announcements/:id/end`). Messages are never edited or deleted (the emails are already out).
 - Admin API: `GET`, `POST /admin/v1/announcements`, `GET /admin/v1/announcements/:id` (with the garage list), `POST /admin/v1/announcements/:id/end`. Audit actions `admin.announcement.send`, `admin.announcement.end`, and `announcement.dismiss` (staff).
 - Tables: `announcements`, `announcement_garages`, `announcement_dismissals` (database.md 4.7).

@@ -20,6 +20,18 @@ function hasIssues(error: unknown): error is { issues: unknown[] } {
   );
 }
 
+/**
+ * A request Express itself refused before any controller: too large, cut short, or packed
+ * wrongly. body-parser throws plain errors with a 4xx `status`, not HttpExceptions.
+ */
+function refusedStatus(error: unknown): number | null {
+  if (!(error instanceof Error)) return null;
+  const { status, expose } = error as Error & { status?: unknown; expose?: unknown };
+  return expose === true && typeof status === 'number' && status >= 400 && status < 500
+    ? status
+    : null;
+}
+
 const CODE_BY_STATUS: Partial<Record<number, ErrorCode>> = {
   [HttpStatus.PAYLOAD_TOO_LARGE]: ERROR_CODES.FILE_TOO_LARGE,
   [HttpStatus.BAD_REQUEST]: ERROR_CODES.BAD_REQUEST,
@@ -68,6 +80,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const status = exception.getStatus();
       const code = CODE_BY_STATUS[status];
       if (code) return [status, { code, message: exception.message, details: {} }];
+    }
+
+    const refused = refusedStatus(exception);
+    if (refused !== null) {
+      const code = CODE_BY_STATUS[refused] ?? ERROR_CODES.BAD_REQUEST;
+      return [refused, { code, message: 'The request was refused', details: {} }];
     }
 
     // Unknown errors never leak internals to the client.

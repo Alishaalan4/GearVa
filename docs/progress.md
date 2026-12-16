@@ -79,7 +79,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.18b Live check of the branches, Revenue page fixes | Done | 2ea2a67 |
 | 7 | 7.19 Customers show their branches; "No reminder" label | Done | 2ea2a67 |
 | 7 | 7.20 Database backup and restore | Done | 5ade55f |
-| 7 | 7.21 Next.js security update (16.4.6) | Written, awaiting push | |
+| 7 | 7.21 Next.js security update (16.4.6) | Done | 4485e82 |
+| 7 | 7.22 API packages security update | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2977,6 +2978,28 @@ Next.js 16.4.2 to **16.4.6** in garage-web and admin (with `eslint-config-next`)
 
 **Verified:** lint, typecheck, format; production builds of both apps; the built apps run on the test database: 84 page loads as a visitor, an owner, a branch manager and a super admin, in English and Arabic, without an error from the update (one test garage has no settings row); security headers and the redirects between gearva.online and app.gearva.online the same as on the live site.
 
-**Commit:** _(pending)_ "Step 7.21: Next.js security update"
+**Commit:** 4485e82 "Step 7.21: Next.js security update"
+
+---
+
+## 7.22 API packages security update (2026-12-16)
+
+**Summary**
+The packages the live API uses on outside input, with high advisories (denial of service): body-parser 2.3.0 to **2.4.0** (every request), multer 2.4.0 to **2.5.0** (logo and offer image uploads), ws 8.22.1 to **8.23.2** (Chrome for the PDFs). multer comes with NestJS 11.2.7 to **11.2.13**. Also cross-spawn 7.1.2 and fast-uri 3.1.9 (tools). Nothing else in the lock file changed.
+- Left as they are: Prisma's `effect`, bullmq's `semver` and the lint tools. Their advisories are in code that never gets outside input, and `effect` has no fix in Prisma 7 yet.
+- Found while testing, older than the update: a request Express refuses before any controller (too large, cut short, unknown packing) answered 500 and was logged as a server error. It now answers its own 4xx.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `apps/api/package.json`, `package-lock.json` | The versions |
+| `apps/api/src/common/errors/all-exceptions.filter.ts` | 4xx for refused requests |
+| `apps/api/test/foundations.spec.ts` | 1 test |
+
+**Doc changes:** none.
+
+**Verified:** lint, typecheck, format, build; all API tests (405). The built API on the test database: sign-in, broken JSON, an oversized body, the body-parser attack from its advisory, logo upload and reading it back, a fake image, a 4 MB file, a visit with its invoice and PDF.
+
+**Commit:** _(pending)_ "Step 7.22: API packages security update"
 
 ---

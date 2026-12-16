@@ -78,6 +78,29 @@ describe('API foundations', () => {
     expect(res.body).toEqual({ code: 'NOT_FOUND', message: expect.any(String), details: {} });
   });
 
+  it('a request refused before any controller is a 4xx, not logged as a server error', async () => {
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const login = () =>
+      request(app.getHttpServer()).post('/v1/auth/login').set('Content-Type', 'application/json');
+    try {
+      const big = await login()
+        .send(JSON.stringify({ email: 'a@b.co', password: 'x'.repeat(400_000) }))
+        .expect(413);
+      expect(big.body).toEqual({
+        code: 'FILE_TOO_LARGE',
+        message: 'The request was refused',
+        details: {},
+      });
+      const wrong = await login().set('Content-Encoding', 'nonsense').send('{}').expect(415);
+      expect(wrong.body.code).toBe('BAD_REQUEST');
+      const broken = await login().send('{broken').expect(400);
+      expect(broken.body.code).toBe('BAD_REQUEST');
+      expect(logged).not.toHaveBeenCalled();
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it('pageSize above 50 is rejected with VALIDATION_FAILED', async () => {
     const res = await request(app.getHttpServer())
       .get('/probe/branches?pageSize=500')

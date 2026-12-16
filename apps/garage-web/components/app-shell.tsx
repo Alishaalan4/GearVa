@@ -61,8 +61,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       subtitle={me.garage.name}
       nav={
         <>
-          {item('/', t('nav.home'), pathname === '/')}
-          {item('/customers', t('nav.customers'))}
+          {/* step 7.30: search and customers are one page; a car or a visit belongs to it */}
+          {item('/', t('nav.customers'), /^\/($|customers|vehicles|visits)/.test(pathname))}
           {/* flow.md 1: money screens by role; mechanics see an invoice from its visit. */}
           {me.role !== 'MECHANIC' && (
             <>

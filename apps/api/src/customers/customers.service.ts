@@ -10,7 +10,6 @@ import {
   type OwnerAppStatus,
   type Paginated,
   type UpdateCustomerInput,
-  normalizePlate,
 } from '@gearva/contracts';
 import { type Branch, type CustomerBranch, Prisma, type TenantTx } from '@gearva/database';
 import { AuditService } from '../audit/audit.service';
@@ -20,14 +19,9 @@ import { AppException } from '../common/errors/app-exception';
 import { paginated, toSkipTake } from '../common/pagination';
 import { OwnerAuthService } from '../owners/owner-auth.service';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
-import { carStatuses, worstStatus } from '../vehicles/car-status';
-import {
-  carInBranch,
-  customerAt,
-  customerInBranch,
-  linkCustomer,
-  phoneEndsWith,
-} from './branch-scope';
+import { carStatuses } from '../vehicles/car-status';
+import { carInBranch, customerAt, customerInBranch, linkCustomer } from './branch-scope';
+import { carMatches, findCustomerIds } from './customer-search';
 import { toCustomerSummary, toVehicleItem } from './mappers';
 
 export function customerNotFound(): AppException {
@@ -96,63 +90,24 @@ export class CustomersService {
   }
 
   /**
-   * The garage's customers, newest first, one page at a time (README 5.4: paginated,
-   * rate limited, never exported). `q` matches the name, or the end of the phone.
+   * The garage's customers with their cars (flow.md 3.3), one page at a time (README 5.4:
+   * paginated, rate limited, never exported). `q` is the search box of the page.
    */
   async list(query: CustomerListQuery): Promise<Paginated<CustomerListItem>> {
     const garageId = this.db.garageId;
     const q = query.q?.trim() ?? '';
-    const digits = q.replace(/\D/g, '').replace(/^0+/, '');
-    const plate = normalizePlate(q);
     const branchId = this.ownBranchId;
-    const named: Prisma.StringFilter = { contains: q, mode: 'insensitive' };
-    const filter: Prisma.GarageCustomerWhereInput = q
-      ? {
-          OR: [
-            // the name in this branch's file, never the one another branch gave them
-            ...(branchId
-              ? [
-                  { branches: { some: { branchId, name: named } } },
-                  { name: named, branches: { some: { branchId, isHome: true } } },
-                ]
-              : [{ name: named }]),
-            // step 7.23: their email, as this branch has it
-            ...(q.includes('@')
-              ? branchId
-                ? [
-                    { branches: { some: { branchId, email: named } } },
-                    { email: named, branches: { some: { branchId, isHome: true } } },
-                  ]
-                : [{ email: named }]
-              : []),
-            ...(digits.length >= 4 ? [phoneEndsWith(digits, branchId)] : []),
-            // step 7.13: a plate, by its beginning, as the search page
-            ...(plate.length >= 2
-              ? [
-                  {
-                    vehicles: {
-                      some: {
-                        deletedAt: null,
-                        plateNormalized: { startsWith: plate },
-                        ...carInBranch(branchId),
-                      },
-                    },
-                  },
-                ]
-              : []),
-          ],
-        }
-      : {};
-    const where: Prisma.GarageCustomerWhereInput = {
-      garageId,
-      deletedAt: null,
-      ...customerInBranch(branchId ?? query.branchId),
-      ...filter,
-    };
     const { defaultDailyKm } = await this.systemSettings.get();
     const [rows, total, statuses, showBranches] = await this.db.run(async (tx) => {
+      const page = await findCustomerIds(tx, {
+        garageId,
+        ownBranchId: branchId,
+        inBranchId: query.branchId,
+        q,
+        ...toSkipTake(query),
+      });
       const found = await tx.garageCustomer.findMany({
-        where,
+        where: { id: { in: page.ids }, garageId },
         include: {
           owner: true,
           branches: { include: { branch: true } },
@@ -161,14 +116,13 @@ export class CustomersService {
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           },
         },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        ...toSkipTake(query),
       });
-      const counted = await tx.garageCustomer.count({ where });
+      const place = new Map(page.ids.map((id, i) => [id, i]));
+      found.sort((a, b) => (place.get(a.id) ?? 0) - (place.get(b.id) ?? 0));
       const cars = found.flatMap((c) => c.vehicles);
       return [
         found,
-        counted,
+        page.total,
         await carStatuses(tx, garageId, cars, defaultDailyKm, branchId),
         await this.showBranches(tx),
       ] as const;
@@ -176,10 +130,11 @@ export class CustomersService {
     const items = rows.map((c): CustomerListItem => ({
       ...toCustomerSummary(customerAt(c, branchId)),
       branches: showBranches ? toBranches(c.branches) : [],
-      vehicleCount: c.vehicles.length,
       createdAt: c.createdAt.toISOString(),
-      plates: c.vehicles.map((v) => v.plate),
-      status: worstStatus(c.vehicles.map((v) => statuses.get(v.id) ?? 'NONE')),
+      // The car that was searched for comes first, so a long list never hides it.
+      cars: [...c.vehicles]
+        .sort((a, b) => Number(carMatches(q, b)) - Number(carMatches(q, a)))
+        .map((v) => ({ ...toVehicleItem(v), status: statuses.get(v.id) ?? 'NONE' })),
     }));
     return paginated(items, total, query);
   }

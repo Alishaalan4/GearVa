@@ -75,19 +75,11 @@ describe('Customer sign-in by phone or email (step 7.23)', () => {
       const again = await as(owner).post('/v1/customers', { name: 'Someone', email }).expect(200);
       expect(again.body).toMatchObject({ id: first.body.id, created: false, name: 'Email Only' });
 
-      const bySearch = await as(owner)
-        .get(`/v1/search?q=${encodeURIComponent(email)}`)
-        .expect(200);
-      expect(bySearch.body.items[0].customer).toEqual({
-        id: first.body.id,
-        name: 'Email Only',
-        phone: null,
-        email,
-      });
       const byList = await as(owner)
         .get(`/v1/customers?q=${encodeURIComponent(email)}`)
         .expect(200);
       expect(byList.body.total).toBe(1);
+      expect(byList.body.items[0]).toMatchObject({ id: first.body.id, phone: null, email });
       const options = await as(owner).get(`/v1/customers/${first.body.id}/messages`).expect(200);
       expect(options.body.to).toEqual({ phone: null, app: false, email });
       const whatsapp = await as(owner)
@@ -391,20 +383,14 @@ describe('Customer sign-in by phone or email (step 7.23)', () => {
         .post('/v1/customers', { name: 'By Email', email })
         .expect(201);
       expect(theirs.body).toMatchObject({ phone: null, email });
-      for (const url of [
-        `/v1/customers/${theirs.body.id}`,
-        '/v1/customers?pageSize=50',
-        '/v1/search?q=',
-      ]) {
+      for (const url of [`/v1/customers/${theirs.body.id}`, '/v1/customers?pageSize=50']) {
         const res = await as(otherOwner).get(url).expect(200);
         expect(JSON.stringify(res.body)).not.toContain(phone);
       }
-      for (const url of ['/v1/customers', '/v1/search']) {
-        const res = await as(otherOwner)
-          .get(`${url}?q=${phone.slice(-6)}`)
-          .expect(200);
-        expect(res.body.total).toBe(0);
-      }
+      const byPhone = await as(otherOwner)
+        .get(`/v1/customers?q=${phone.slice(-6)}`)
+        .expect(200);
+      expect(byPhone.body.total).toBe(0);
       // A wrong guess says no more than a used number; the right one is theirs to see.
       const guess = await as(otherOwner)
         .patch(`/v1/customers/${theirs.body.id}`, { phone: randomPhone() })

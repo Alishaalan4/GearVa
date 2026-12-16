@@ -100,8 +100,9 @@ export interface CustomerDetail extends CustomerSummary {
 }
 
 /**
- * GET /v1/customers: the garage's customers, newest first, paginated (README 5.4: no
- * export). `q` filters by name, or by the end of the phone when it has 4+ digits.
+ * GET /v1/customers (flow.md 3.3): the garage's customers and their cars, the most recently
+ * seen first, paginated (README 5.4: no export). `q` is any part of a name, phone (4+
+ * digits), email, plate, make, model or year.
  */
 export const customerListQuerySchema = paginationQuerySchema.extend({
   q: z.string().trim().max(60).optional(),
@@ -112,12 +113,9 @@ export type CustomerListQuery = z.infer<typeof customerListQuerySchema>;
 
 export interface CustomerListItem extends CustomerSummary {
   branches: CustomerBranches;
-  vehicleCount: number;
   createdAt: string;
-  /** step 7.13: the plates of their cars, oldest car first */
-  plates: string[];
-  /** step 7.13: the most urgent status of their cars (CarStatus); NONE without a car */
-  status: CarStatus;
+  /** their cars, each with its status; the one that was searched for first, else oldest first */
+  cars: (VehicleItem & { status: CarStatus })[];
 }
 
 /** POST /v1/customers: a phone this garage already has returns that customer (flow.md 13). */
@@ -194,26 +192,6 @@ export interface VehicleDetail extends VehicleItem {
 export interface PlateExistsDetails {
   vehicle: VehicleItem;
   customer: CustomerSummary;
-}
-
-// ---------------------------------------------------------------------------
-// Search (flow.md 3.3)
-// ---------------------------------------------------------------------------
-
-/** One box for a plate or a phone number. */
-/** Step 7.12: empty lists every car of the garage (the search page opens with them). */
-export const searchQuerySchema = paginationQuerySchema.extend({
-  q: z.string().trim().max(40).default(''),
-});
-export type SearchQuery = z.infer<typeof searchQuerySchema>;
-
-/**
- * One row per car. A phone match lists every car of that customer; a matching customer
- * without a car comes back once with `vehicle: null`, so staff can add one.
- */
-export interface SearchResult {
-  customer: CustomerSummary;
-  vehicle: (VehicleItem & { status: CarStatus }) | null;
 }
 
 /**

@@ -190,11 +190,11 @@ describe('Branches: each branch sees its own customers (flow.md 1.1)', () => {
       names(
         (
           await as(cookie)
-            .get(`/v1/search?q=${encodeURIComponent(q)}`)
+            .get(`/v1/customers?q=${encodeURIComponent(q)}`)
             .expect(200)
         ).body,
       );
-    expect(await find(secondManager, '')).toEqual(['Second Only', 'Shared']);
+    expect((await find(secondManager, '')).sort()).toEqual(['Second Only', 'Shared']);
     for (const q of ['Main Only', mainOnly.phone, mainOnly.plate]) {
       expect(await find(secondManager, q)).toEqual([]);
       expect(await find(owner, q)).toEqual(['Main Only']);
@@ -287,7 +287,8 @@ describe('Branches: each branch sees its own customers (flow.md 1.1)', () => {
 
   it('the car status on the lists comes from the branch’s own services', async () => {
     const status = async (cookie: string) =>
-      (await as(cookie).get(`/v1/customers?q=${shared.phone}`).expect(200)).body.items[0].status;
+      (await as(cookie).get(`/v1/customers?q=${shared.phone}`).expect(200)).body.items[0].cars[0]
+        .status;
     expect(await status(secondManager)).toBe('OVERDUE');
     expect(await status(mainReception)).toBe('NONE');
     expect(await status(owner)).toBe('OVERDUE');
@@ -343,7 +344,7 @@ describe('Branches: each branch sees its own customers (flow.md 1.1)', () => {
         await as(secondManager).get(`/v1/customers/${p.customerId}`).expect(200),
         await as(secondManager).get('/v1/customers?pageSize=50').expect(200),
         await as(secondManager)
-          .get(`/v1/search?q=${encodeURIComponent(p.phone)}`)
+          .get(`/v1/customers?q=${encodeURIComponent(p.phone)}`)
           .expect(200),
         await as(secondManager).get(`/v1/customers/${p.customerId}/messages`).expect(200),
         await as(secondManager).get('/v1/notifications?pageSize=50').expect(200),
@@ -378,23 +379,14 @@ describe('Branches: each branch sees its own customers (flow.md 1.1)', () => {
               .expect(200)
           ).body,
         );
-      const search = async (cookie: string, q: string) =>
-        names(
-          (
-            await as(cookie)
-              .get(`/v1/search?q=${encodeURIComponent(q)}`)
-              .expect(200)
-          ).body,
-        );
-      for (const find of [list, search]) {
-        expect(await find(secondManager, 'Second Name')).toEqual(['Second Name']);
-        expect(await find(secondManager, p.phone)).toEqual(['Second Name']);
-        expect(await find(secondManager, 'Main Name')).toEqual([]);
-        expect(await find(secondManager, p.plate)).toEqual([]);
-        expect(await find(mainReception, 'Second Name')).toEqual([]);
-        expect(await find(mainReception, 'Main Name')).toEqual(['Main Name']);
-        expect(await find(owner, 'Main Name')).toEqual(['Main Name']);
-      }
+      expect(await list(secondManager, 'Second Name')).toEqual(['Second Name']);
+      expect(await list(secondManager, p.phone)).toEqual(['Second Name']);
+      expect(await list(secondManager, 'Main Name')).toEqual([]);
+      expect(await list(secondManager, 'main@test.local')).toEqual([]);
+      expect(await list(secondManager, p.plate)).toEqual([]);
+      expect(await list(mainReception, 'Second Name')).toEqual([]);
+      expect(await list(mainReception, 'Main Name')).toEqual(['Main Name']);
+      expect(await list(owner, 'Main Name')).toEqual(['Main Name']);
     });
 
     it('a change in one branch never reaches the other', async () => {

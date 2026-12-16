@@ -44,7 +44,7 @@ export function CustomerPage({ customerId, existing }: { customerId: string; exi
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <Link href="/" className="text-sm text-muted hover:text-ink">
-        {tCommon('backToSearch')}
+        {tCommon('backToCustomers')}
       </Link>
       {existing && <Alert tone="success">{t('existing', { name: c.name })}</Alert>}
 
@@ -219,7 +219,6 @@ function EditCustomer({ customer, onDone }: { customer: CustomerDetail; onDone: 
     onSuccess: (updated) => {
       queryClient.setQueryData(['customer', customer.id], updated);
       void queryClient.invalidateQueries({ queryKey: ['customers'] });
-      void queryClient.invalidateQueries({ queryKey: ['search'] });
       onDone();
     },
   });

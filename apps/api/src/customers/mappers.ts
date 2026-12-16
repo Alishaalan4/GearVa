@@ -1,7 +1,7 @@
 import type { CustomerSummary, VehicleItem } from '@gearva/contracts';
 import type { GarageCustomer, Owner, Vehicle } from '@gearva/database';
 
-// Row -> API shape, shared by customers, vehicles and search.
+// Row -> API shape, shared by customers and vehicles.
 
 export function toCustomerSummary(customer: GarageCustomer & { owner: Owner }): CustomerSummary {
   return {

@@ -45,7 +45,7 @@ export function VehiclePage({ vehicleId }: { vehicleId: string }) {
     onSuccess: (updated) => {
       queryClient.setQueryData(['vehicle', vehicleId], updated);
       void queryClient.invalidateQueries({ queryKey: ['customer', updated.customer.id] });
-      void queryClient.invalidateQueries({ queryKey: ['search'] });
+      void queryClient.invalidateQueries({ queryKey: ['customers'] });
       setEditing(false);
     },
   });
@@ -60,7 +60,7 @@ export function VehiclePage({ vehicleId }: { vehicleId: string }) {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <Link href="/" className="text-sm text-muted hover:text-ink">
-        {tCommon('backToSearch')}
+        {tCommon('backToCustomers')}
       </Link>
 
       <Card>

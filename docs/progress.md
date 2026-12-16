@@ -87,7 +87,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.26 Messages and reminders by WhatsApp, app or email | Done | 46dbe55 |
 | 7 | 7.27 Send an offer to the customers; offers per branch | Done | eb8060b |
 | 7 | 7.28 Admin: services of one garage, no km setting, messages by WhatsApp | Done | 6841b04 |
-| 7 | 7.29 Full test of every role and branch, live; fixes | Written, awaiting push | |
+| 7 | 7.29 Full test of every role and branch, live; fixes | Done | ffa9427 |
+| 7 | 7.30 Customers and search in one page | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3194,6 +3195,35 @@ User request: test everything, step by step, on the live garage "Shaalan". The l
 
 **Verified:** all 466 API tests and 39 database tests pass; lint, typecheck, format, builds. The fixes in a browser on the built app: a miles car, Arabic, phone width. Not checked here: the live admin, a real offer send, WhatsApp and push on a real phone (section 2 of the checklist).
 
-**Commit:** _(pending)_ "Step 7.29: full test, miles on reminders, Arabic layout fixes"
+**Commit:** ffa9427 "Step 7.29: full test, miles on reminders, Arabic layout fixes"
+
+---
+
+## 7.30 Customers and search in one page (2026-12-16)
+
+**Summary**
+User request: customers and search in one page named Customers, search by anything, a beautiful table, pages starting from 10.
+- The start page is now **Customers**: a table with the customer, phone and email, cars (plate, car, km, status) and branches. Cards on a phone.
+- One box finds any part of a name, phone, email, plate or car. New: the middle of a phone, a plate without its letter, the car's make, model or year.
+- A car still opens in one tap, so recording a service is as quick as before.
+- 10, 20 or 50 per page, with page numbers; the browser's Back returns to the same search and page.
+- A car's status updates right after a service is saved.
+- The separate search API is gone: one list, one search.
+- Checked on live first: the 7.29 miles fix works there.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `apps/api/src/customers/customer-search.ts` (new), `customers.service.ts`, `customers.controller.ts`, `branch-scope.ts`; `search.service.ts` removed | One search, in the customer list |
+| `packages/contracts/src/customers.ts` | `cars` on each customer (instead of `plates`, `status`, `vehicleCount`) |
+| `apps/garage-web/features/customers/customer-list.tsx`, `components/table-pager.tsx` (new); `features/search` removed | The page |
+| `apps/garage-web/components/app-shell.tsx`, `app/…/customers/page.tsx`, `messages` | One menu item, the old address, texts |
+| `apps/api/test`: customers, branches, owner-sign-in, tenancy | The tests on the one search |
+
+**Doc changes:** flow.md 3.3 (rewritten), 9.8, 13; README.
+
+**Verified:** all 464 API tests pass; lint, typecheck, format, builds. The built app in a browser: search by name, phone, plate, email, car and Arabic name, one tap to a car, Back, pages, 20 per page, the old address, phone width, Arabic.
+
+**Commit:** _(pending)_ "Step 7.30: customers and search in one page"
 
 ---

@@ -11,10 +11,13 @@
     "cancel": "Cancel",
     "ownerOnly": "Only the garage owner can open this page.",
     "edit": "Edit",
-    "backToSearch": "← Search",
     "back": "Back",
     "notAllowed": "Your role cannot open this page.",
-    "close": "Close"
+    "close": "Close",
+    "backToCustomers": "← Customers",
+    "perPage": "Per page",
+    "range": "{from}–{to} of {total}",
+    "pages": "Pages"
   },
   "errors": {
     "BAD_REQUEST": "The request was not valid.",
@@ -64,7 +67,6 @@
     "OFFER_NOT_ACTIVE": "Only an offer that customers see now can be sent."
   },
   "nav": {
-    "home": "Search",
     "branches": "Branches",
     "staff": "Staff",
     "signOut": "Sign out",
@@ -238,15 +240,6 @@
       "copied": "Copied"
     }
   },
-  "search": {
-    "title": "Search",
-    "subtitle": "Find a car by plate, phone number or name",
-    "placeholder": "Plate, phone or name",
-    "empty": "Nothing found. Check the spelling, or add a new customer.",
-    "none": "No cars yet. Add your first customer and their car.",
-    "noCar": "No car yet",
-    "addCustomer": "New customer"
-  },
   "customers": {
     "newTitle": "New customer",
     "name": "Name",
@@ -342,13 +335,17 @@
   "customerList": {
     "title": "Customers",
     "add": "New customer",
-    "filter": "Search customers by name, phone or plate",
-    "empty": "No customers yet.",
-    "noMatch": "No customer matches.",
+    "filter": "Search by name, phone, email, plate or car",
+    "empty": "No customers yet. Add your first customer and their car.",
+    "noMatch": "Nothing found. Check the spelling, or add a new customer.",
     "noCar": "No car yet",
     "total": "{count, plural, one {# customer} other {# customers}}",
     "branch": "Branch",
-    "allBranches": "All branches"
+    "allBranches": "All branches",
+    "customer": "Customer",
+    "contact": "Contact",
+    "cars": "Cars",
+    "moreCars": "{count, plural, one {+# more car} other {+# more cars}}"
   },
   "quick": {
     "pickService": "Start a service",

@@ -47,19 +47,6 @@ export function customerAt<
   return { ...seen, owner: { ...seen.owner, phone: null } };
 }
 
-/** Customers whose phone, as this branch knows it, ends with these digits. */
-export function phoneEndsWith(digits: string, branchId: BranchId): Prisma.GarageCustomerWhereInput {
-  const owner = { phone: { endsWith: digits } };
-  if (!branchId) return { owner, phoneKnown: true };
-  return {
-    owner,
-    OR: [
-      { branches: { some: { branchId, isHome: false, phoneKnown: true } } },
-      { phoneKnown: true, branches: { some: { branchId, isHome: true } } },
-    ],
-  };
-}
-
 /** The car with this branch's notes. Everything else about a car is a fact, and shared. */
 export function carAt<T extends Vehicle & { branches: VehicleBranch[] }>(
   car: T,

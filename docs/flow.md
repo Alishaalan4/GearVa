@@ -202,21 +202,24 @@ A customer can have any number of cars (no limit in the schema).
 4. In quick entry, if the customer exists but the car does not, "Add new" asks only for the car fields (plate, make, model, year, odometer) and returns to the service step.
 5. In the owner mobile app, all of the owner's cars at that garage (and at other garages) are listed.
 
-### 3.3 Search
-One search box accepts a plate or a phone number. Search matches `plateNormalized` prefix or the phone suffix, always inside the garage, always paginated (max 50), always rate limited. Results show customer, plate, make/model.
+### 3.3 Customers and search
+Since step 7.30 (user request 2026-12-16) this is **one page, Customers**, the start page for every role (before: a Search page with one row per car, and a Customers page). `/customers` moves to it.
 
-API (step 2.3): `GET /v1/search?q=` (2 to 40 characters, `page`, `pageSize`, 60 requests per minute per IP). The text is normalized like a plate and matched as a prefix; when it looks like a phone (only digits, spaces and `+ - ( ) .`, at least 4 digits) its digits without leading zeros are also matched as the end of the owner's phone, so `03 123 456` finds `+9613123456`. One row per car; a matching customer with no car comes back once with `vehicle: null` so staff can add one.
+- **One box finds anything**, any part of it, any case, as you type: the name, the phone (from 4 digits; `03 123 456` finds `+9613123456`), the email, the plate (with or without spaces, also without its letter), and the car ("corolla 2018"). Name, email and car need 2 characters; one character finds plates that begin with it. Always inside the garage, and for branch staff inside their branch, by the name, email and phone their branch has (1.1).
+- **One row per customer:** name, phone and email, and their cars, each with its plate, make, model, year, last km and status. People of all branches also see the customer's branches and can filter by one. A car opens the car page, where a service starts (4.1), so it is still one tap; the rest of the row opens the customer. With more than 3 cars the first 3 show, then "+2 more cars"; the car that was searched for comes first.
+- **Order:** an exact plate first, then the most recently seen (last km reading, or when they were added).
+- **10 per page**, or 20 or 50, with page numbers. The search and the page stay in the address, so the browser's Back returns to them. A table on a computer, cards on a phone.
+- "New customer" carries a phone-looking search text into the form; a phone the garage already has opens that customer's file with a note.
 
-Step 7.12 (user request 2026-12-12, from the user's demo): the search page opens with **every car of the garage** (the box may be empty: `q` is 0 to 40 characters; empty lists all, the most recently seen car first), and the box also matches **a name** anywhere in it (from 2 characters with a letter, any case). Each car carries a **status**, by the reminder rule (`nextServiceStatus`, 9.1, the same as the owner app): the car's estimated km (5.2) against each open service or recommended reminder (a warranty end does not count), with the garage's lead km and days; the car shows the worst one:
+Each car carries a **status**, by the reminder rule (`nextServiceStatus`, 9.1, the same as the owner app): the car's estimated km (5.2) against each open service or recommended reminder (a warranty end does not count); the car shows the worst one:
 - **Overdue:** the due km is reached or the due date has passed.
 - **Due soon:** within the lead (500 km in every garage; 7 days by default, set per garage by Gearva, 9.5).
 - **OK:** a next service exists and is not close.
-- **No reminder** ("No services" until step 7.19): no open reminder. Either nothing was done yet, or the next service was done since, perhaps at another branch, so the customer needs no reminder here.
+- **No reminder:** no open reminder. Either nothing was done yet, or the next service was done since, perhaps at another branch, so the customer needs no reminder here.
 
-Each row: plate, make, model, year and the customer's name; the last recorded km and the status on the other side. A customer without a car shows the name, the phone and "No car yet". Sample data to try it: `npm run demo:cars -w @gearva/database -- <garage staff email>` adds six cars to that staff member's garage (one of each status, customers without email, phones +961 70 999 00x, notes `GEARVA_DEMO`); `--remove` hides them again as the app deletes a customer.
+API: `GET /v1/customers?q=&branchId=&page=&pageSize=` (`q` up to 60 characters; at most 50 a page; 60 requests a minute per IP; no export). Items: the customer, `branches`, `createdAt`, `cars` (each with `status`). `GET /v1/search` was removed in step 7.30.
 
-Garage web (step 2.5): the home page is this search for every role, with results as you type (from 2 characters). A "Customers" page in the header lists all customers (paginated, with a name or phone filter). Since step 7.13 (user request 2026-12-12, from the demo) each row shows the name, the phone and the plates of the customer's cars, and the most urgent status of those cars (Overdue, Due soon, OK, No reminder, as on the search page); the filter also finds a plate by its beginning. API: `GET /v1/customers` items have `plates` (oldest car first) and `status`. A result opens the car, or the customer when they have no car yet. "Add customer" carries a phone-looking search text into the form; a phone the garage already has opens that customer's file with a note. The car page shows today's estimated odometer and the service history (newest first).
-
+The car page shows today's estimated odometer and the service history (newest first). Sample data to try it: `npm run demo:cars -w @gearva/database -- <garage staff email>` adds six cars to that staff member's garage (one of each status, customers without email, phones +961 70 999 00x, notes `GEARVA_DEMO`); `--remove` hides them again as the app deletes a customer.
 
 ---
 
@@ -521,7 +524,7 @@ User request 2026-11-27: staff message a customer from their own WhatsApp with a
 
 ### 9.8 Due soon or overdue (step 7.14)
 User request 2026-12-12, from the user's demo: the Reminders page lists **every customer whose car is due soon or overdue**, so staff see who needs a reminder even when email already reached them.
-- Each open service or recommended reminder (not a warranty end) whose status (9.1 rule, as on the search page, flow.md 3.3) is **Overdue** or **Due soon**. Customers who opted out of reminders and deleted cars are left out. Overdue first, then the soonest (its date, or the day the estimate reaches its km).
+- Each open service or recommended reminder (not a warranty end) whose status (9.1 rule, as on the Customers page, flow.md 3.3) is **Overdue** or **Due soon**. Customers who opted out of reminders and deleted cars are left out. Overdue first, then the soonest (its date, or the day the estimate reaches its km).
 - Each row: the customer, the car and plate, the service and its next km or date, the status; "To send" (or "Follow-up N") when the reminder is on the WhatsApp list of 9.5 (its round is due and email has not reached it), and "Email failed" when its email failed.
 - **Write a message** shows the reminder's text (as in 9.5, in the customer's language), which staff may change, and sends it by WhatsApp, to the owner app, by email, or several (step 7.26, as in 9.7). WhatsApp is recorded when it opens: a round marked "To send" is counted as "Mark as sent" (`POST /v1/reminders/:id/whatsapp-sent`); otherwise it is logged as a service reminder from the customer (`POST /v1/customers/:id/whatsapp-sent`, template `SERVICE_DUE`, 9.7).
 - A card at the top says reminders are automatic: customers with an email get them by email during the day with follow-ups; the others are marked "To send".
@@ -688,7 +691,7 @@ The super admin's view of `audit_logs` (database.md 4.6) across all garages, rea
 ```
 /v1/auth/*                    staff auth
 /v1/garage, /v1/branches, /v1/users, /v1/settings
-/v1/customers, /v1/customers/:id/vehicles, /v1/vehicles, /v1/search
+/v1/customers, /v1/customers/:id/vehicles, /v1/vehicles
 /v1/vehicles/:id/prefill, /v1/vehicles/:id/history
 /v1/visits, /v1/visits/quick, /v1/visits/:id/records, /v1/visits/:id/finish
 /v1/suggestions

@@ -215,6 +215,7 @@ function LoadedForm({
         void queryClient.invalidateQueries({ queryKey: key });
       }
       void queryClient.invalidateQueries({ queryKey: ['customer', vehicle.customer.id] });
+      void queryClient.invalidateQueries({ queryKey: ['customers'] });
       router.push(
         !visit && body.finish
           ? { pathname: `/visits/${saved.id}`, query: { finish: '1' } }

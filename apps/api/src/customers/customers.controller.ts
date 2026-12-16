@@ -17,13 +17,11 @@ import {
   type CustomerDetail,
   type CustomerListItem,
   type Paginated,
-  type SearchResult,
   type CustomerMessages,
   type SentMessage,
   type WhatsappSentResponse,
   createCustomerSchema,
   customerListQuerySchema,
-  searchQuerySchema,
   updateCustomerSchema,
   customerMessagesQuerySchema,
   sendMessageSchema,
@@ -34,12 +32,10 @@ import { createZodDto } from 'nestjs-zod';
 import { Audit } from '../audit/audit.decorator';
 import { Roles } from '../auth/staff-access.decorators';
 import { CustomersService } from './customers.service';
-import { SearchService } from './search.service';
 import { WhatsappService } from './whatsapp.service';
 
 class CreateCustomerDto extends createZodDto(createCustomerSchema) {}
 class UpdateCustomerDto extends createZodDto(updateCustomerSchema) {}
-class SearchQueryDto extends createZodDto(searchQuerySchema) {}
 class CustomerListQueryDto extends createZodDto(customerListQuerySchema) {}
 class CustomerMessagesQueryDto extends createZodDto(customerMessagesQuerySchema) {}
 class SendMessageDto extends createZodDto(sendMessageSchema) {}
@@ -68,7 +64,7 @@ export class CustomersController {
     return result;
   }
 
-  /** The customer list: every role (decision 2026-10-27), paginated, no export. */
+  /** The customers and their cars, with the search box (flow.md 3.3): every role, no export. */
   @Get()
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   list(@Query() query: CustomerListQueryDto): Promise<Paginated<CustomerListItem>> {
@@ -138,17 +134,5 @@ export class CustomersController {
     @Body() body: WhatsappSentDto,
   ): Promise<WhatsappSentResponse> {
     return this.whatsapp.sent(customerId, body);
-  }
-}
-
-/** flow.md 3.3: one search box for plate or phone. Paginated, and limited per IP. */
-@Controller('v1/search')
-export class SearchController {
-  constructor(private readonly searchService: SearchService) {}
-
-  @Get()
-  @Throttle({ default: { limit: 60, ttl: 60_000 } })
-  search(@Query() query: SearchQueryDto): Promise<Paginated<SearchResult>> {
-    return this.searchService.search(query);
   }
 }

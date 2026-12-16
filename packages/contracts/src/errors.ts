@@ -13,6 +13,10 @@ export const ERROR_CODES = {
   FORBIDDEN: 'FORBIDDEN',
   NOT_FOUND: 'NOT_FOUND',
   EMAIL_ALREADY_USED: 'EMAIL_ALREADY_USED',
+  // staff (step 7.24): a phone belongs to one account, and a link needs somewhere to go
+  PHONE_ALREADY_USED: 'PHONE_ALREADY_USED',
+  STAFF_CONTACT_REQUIRED: 'STAFF_CONTACT_REQUIRED',
+  LINK_CONTACT_MISSING: 'LINK_CONTACT_MISSING',
   OWNER_ALREADY_ACTIVE: 'OWNER_ALREADY_ACTIVE',
   OWNER_NOT_ACTIVATED: 'OWNER_NOT_ACTIVATED',
   /** The car owner already uses the app; this garage's cars already appear there (flow.md 2.4). */

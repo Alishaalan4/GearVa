@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { GarageStatus, Locale } from './garages';
 import { LOCALES } from './garages';
 import { optionalPhoneSchema } from './phone';
+import { type LinkMessage, LINK_CHANNELS, acceptEmail, signInIdentifierSchema } from './sign-in';
 
 // Garage staff (V1): set password, login, branches and staff management.
 // flow.md 1 (permission matrix), 2.1, 2.2, 2.5. Shared by the API and garage-web.
@@ -17,7 +18,6 @@ export const BRANCH_BOUND_ROLES: readonly StaffRole[] = ['MECHANIC', 'RECEPTIONI
 
 export const PASSWORD_MIN_LENGTH = 10;
 
-const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const password = z.string().min(PASSWORD_MIN_LENGTH).max(200);
 
 /** The set-password page, for both the invite link and a password-reset link. */
@@ -27,10 +27,11 @@ export const setPasswordSchema = z.object({
 });
 export type SetPasswordInput = z.infer<typeof setPasswordSchema>;
 
-export const staffLoginSchema = z.object({
-  email,
-  password: z.string().min(1).max(200),
-});
+/** A phone number or an email (step 7.24), and the password. */
+export const staffLoginSchema = z.preprocess(
+  acceptEmail,
+  z.object({ identifier: signInIdentifierSchema, password: z.string().min(1).max(200) }),
+);
 export type StaffLoginInput = z.infer<typeof staffLoginSchema>;
 
 /** Why a garage is locked (flow.md 2.5); sent in `details.reason` with GARAGE_LOCKED. */
@@ -39,7 +40,8 @@ export type GarageLockReason = 'suspended' | 'expired' | 'trial_ended';
 export interface StaffProfile {
   id: string;
   name: string;
-  email: string;
+  /** null for someone who signs in with their phone */
+  email: string | null;
   role: StaffRole;
   locale: Locale;
   /** null = all branches */
@@ -111,21 +113,47 @@ const branchRuleMessage = {
   path: ['branchId'],
 };
 
+const optionalStaffEmail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .transform((v) => (v === '' ? null : v))
+  .pipe(z.email().max(254).nullable())
+  .nullable()
+  .optional();
+
+/** A phone or an email, at least one; the link goes by the one chosen (step 7.24). */
 export const inviteStaffSchema = z
   .object({
     name: z.string().trim().min(2).max(120),
-    email,
+    email: optionalStaffEmail,
+    phone: optionalPhoneSchema,
+    sendBy: z.enum(LINK_CHANNELS).optional(),
     role: z.enum(INVITABLE_ROLES),
     /** null = all branches (managers only) */
     branchId: z.uuid().nullable(),
     locale: z.enum(LOCALES),
   })
-  .refine(branchRule, branchRuleMessage);
+  .refine(branchRule, branchRuleMessage)
+  .refine((v) => v.phone || v.email, {
+    path: ['phone'],
+    message: 'Enter a phone number or an email',
+  })
+  .refine((v) => v.sendBy !== 'EMAIL' || v.email, {
+    path: ['email'],
+    message: 'Enter the email to send the link to',
+  })
+  .refine((v) => v.sendBy !== 'WHATSAPP' || v.phone, {
+    path: ['phone'],
+    message: 'Enter the phone number to send the link to',
+  });
 export type InviteStaffInput = z.infer<typeof inviteStaffSchema>;
 
 export const updateStaffSchema = z
   .object({
     name: z.string().trim().min(2).max(120).optional(),
+    email: optionalStaffEmail,
+    phone: optionalPhoneSchema,
     role: z.enum(INVITABLE_ROLES).optional(),
     branchId: z.uuid().nullable().optional(),
     isActive: z.boolean().optional(),
@@ -136,7 +164,10 @@ export type UpdateStaffInput = z.infer<typeof updateStaffSchema>;
 export interface StaffItem {
   id: string;
   name: string;
-  email: string;
+  /** a phone, an email, or both: the person signs in with either (step 7.24) */
+  email: string | null;
+  /** E.164 */
+  phone: string | null;
   role: StaffRole;
   locale: Locale;
   branchId: string | null;
@@ -146,4 +177,9 @@ export interface StaffItem {
   linkExpiresAt: string | null;
   lastLoginAt: string | null;
   createdAt: string;
+}
+
+/** POST /v1/users, .../invite and .../password-reset: the person, and the WhatsApp message. */
+export interface StaffLinkResponse extends StaffItem {
+  whatsapp: LinkMessage | null;
 }

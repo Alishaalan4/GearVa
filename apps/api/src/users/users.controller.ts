@@ -13,7 +13,9 @@ import {
 import {
   type Paginated,
   type StaffItem,
+  type StaffLinkResponse,
   inviteStaffSchema,
+  sendLinkSchema,
   updateStaffSchema,
 } from '@gearva/contracts';
 import { createZodDto } from 'nestjs-zod';
@@ -23,6 +25,7 @@ import { PaginationQueryDto } from '../common/pagination';
 import { UsersService } from './users.service';
 
 class InviteStaffDto extends createZodDto(inviteStaffSchema) {}
+class SendLinkDto extends createZodDto(sendLinkSchema) {}
 class UpdateStaffDto extends createZodDto(updateStaffSchema) {}
 
 /** flow.md 1: staff are managed by the OWNER only. */
@@ -38,7 +41,7 @@ export class UsersController {
 
   @Post()
   @Audit('user.invite', 'user')
-  invite(@Body() body: InviteStaffDto): Promise<StaffItem> {
+  invite(@Body() body: InviteStaffDto): Promise<StaffLinkResponse> {
     return this.users.invite(body);
   }
 
@@ -54,14 +57,20 @@ export class UsersController {
   @Post(':userId/invite')
   @HttpCode(HttpStatus.OK)
   @Audit('user.invite.resend', 'user')
-  resendInvite(@Param('userId', ParseUUIDPipe) userId: string): Promise<StaffItem> {
-    return this.users.resendInvite(userId);
+  resendInvite(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: SendLinkDto,
+  ): Promise<StaffLinkResponse> {
+    return this.users.resendInvite(userId, body.sendBy);
   }
 
   @Post(':userId/password-reset')
   @HttpCode(HttpStatus.OK)
   @Audit('user.password_reset', 'user')
-  passwordReset(@Param('userId', ParseUUIDPipe) userId: string): Promise<StaffItem> {
-    return this.users.sendPasswordReset(userId);
+  passwordReset(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: SendLinkDto,
+  ): Promise<StaffLinkResponse> {
+    return this.users.sendPasswordReset(userId, body.sendBy);
   }
 }

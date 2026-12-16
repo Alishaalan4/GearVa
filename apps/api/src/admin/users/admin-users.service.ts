@@ -7,6 +7,7 @@ import {
   type AdminUserItem,
   type CreateAdminUserInput,
   ERROR_CODES,
+  type LinkChannel,
   type OwnerAccountState,
   type Paginated,
   type SentLink,
@@ -55,6 +56,7 @@ function toStaffItem(
     id: u.id,
     name: u.name,
     email: u.email,
+    phone: u.phone,
     role: u.role,
     garage: u.garage,
     branchName: u.branch?.name ?? null,
@@ -231,6 +233,7 @@ export class AdminUsersService {
   async listStaff(query: AdminStaffQuery): Promise<Paginated<AdminStaffItem>> {
     requireSuperAdmin(this.context);
     const q = query.q?.trim();
+    const digits = q?.replace(/\D/g, '').replace(/^0+/, '') ?? '';
     const where: Prisma.UserWhereInput = {
       garage: { deletedAt: null },
       ...(query.role ? { role: query.role } : {}),
@@ -240,6 +243,7 @@ export class AdminUsersService {
             OR: [
               { name: { contains: q, mode: 'insensitive' } },
               { email: { contains: q.toLowerCase() } },
+              ...(digits.length >= 4 ? [{ phone: { endsWith: digits } }] : []),
             ],
           }
         : {}),
@@ -257,7 +261,7 @@ export class AdminUsersService {
   }
 
   /** An invite link if the person never set a password, else a reset link (flow.md 2.1). */
-  async sendStaffLink(userId: string): Promise<SentLink> {
+  async sendStaffLink(userId: string, sendBy?: LinkChannel): Promise<SentLink> {
     requireSuperAdmin(this.context);
     const user = await this.db.user.findFirst({
       where: { id: userId, garage: { deletedAt: null } },
@@ -272,11 +276,18 @@ export class AdminUsersService {
       );
     }
     const kind = user.passwordHash ? 'reset' : 'invite';
-    const notification = await this.db.$transaction((tx) =>
-      this.links.issue(tx, user, user.garage.name, kind),
+    // A garage's owner may have only an email here; WhatsApp then goes to the garage's number.
+    const person =
+      user.role === 'OWNER' ? { ...user, phone: user.phone ?? user.garage.phone } : user;
+    const sent = await this.db.$transaction((tx) =>
+      this.links.issue(tx, person, user.garage.name, kind, sendBy),
     );
-    await this.links.dispatch(notification);
-    return { kind, email: user.email };
+    await this.links.dispatch(sent.notification);
+    return {
+      kind,
+      email: sent.channel === 'EMAIL' ? user.email : null,
+      whatsapp: sent.whatsapp,
+    };
   }
 
   async setStaffPassword(userId: string, password: string): Promise<void> {
@@ -390,7 +401,7 @@ export class AdminUsersService {
     const owner = await this.ownerWithEmail(ownerId);
     const sent = await this.ownerAuth.sendResetLink(owner);
     if (!sent) throw notFound('Garage customer');
-    return { kind: owner.passwordHash ? 'reset' : 'invite', email: owner.email };
+    return { kind: owner.passwordHash ? 'reset' : 'invite', email: owner.email, whatsapp: null };
   }
 
   async setOwnerPassword(ownerId: string, password: string): Promise<void> {

@@ -199,7 +199,8 @@ Branches are added and switched on or off by Gearva's admins only (flow.md 11.7,
 | id | uuid PK | |
 | garageId | uuid FK | |
 | branchId | uuid? FK | null means access to all branches (owner/manager) |
-| email | text U | globally unique (login identity) |
+| email | text? U | lower case, globally unique |
+| phone | text? U | E.164, globally unique (step 7.24). Staff sign in with the email or the phone; a CHECK requires at least one |
 | passwordHash | text? | null until the invite is accepted |
 | name | text | |
 | role | StaffRole | `OWNER`, `MANAGER`, `MECHANIC`, `RECEPTIONIST` |
@@ -208,7 +209,7 @@ Branches are added and switched on or off by Gearva's admins only (flow.md 11.7,
 | inviteTokenHash / inviteExpiresAt | text? / timestamptz? | invite and password-reset link |
 | lastLoginAt | timestamptz? | |
 
-Each garage has exactly one `OWNER` created by the admin when the garage is created. Credential lookup at login happens before a tenant context exists, so the auth module reads `users` by email through the platform DB role (section 6).
+Each garage has exactly one `OWNER` created by the admin when the garage is created. Credential lookup at login happens before a tenant context exists, so the auth module reads `users` by email or phone through the platform DB role (section 6).
 
 ### 4.3 Customers and vehicles
 
@@ -458,7 +459,7 @@ Payments are append-only. Rule: `SUM(payments.amountCents) = invoices.paidCents`
 
 Dedupe key examples: `REMINDER:{reminderId}:{round}:EMAIL` and `REMINDER:{reminderId}:{round}:WHATSAPP` (flow.md 9.1, 9.5), `MONTHLY_REMINDER:{garageCustomerId}:2026-10`, `INVOICE:{invoiceId}:EMAIL`, `INVITE:{userId}:{issuedAtMs}`, `PASSWORD_RESET:{userId}:{issuedAtMs}`.
 
-Invite and password-reset emails use type `INVITE` with templates `staff-invite` and `password-reset`. **Their `payload` holds the one-time set-password link**, so no screen may show `payload` (the Phase 4 notification log shows type, channel, recipient, status and error only); otherwise a manager could open the owner's reset link.
+Invite and password-reset emails use type `INVITE` with templates `staff-invite` and `password-reset`. **Their `payload` holds the one-time set-password link**, so no screen may show `payload` (the Phase 4 notification log shows type, channel, recipient, status and error only); otherwise a manager could open the owner's reset link. A link sent by WhatsApp (step 7.24) is not in the row at all.
 
 #### `files`
 `id`, `garageId`, `kind` (`LOGO`, `SERVICE_PHOTO`, `INVOICE_PDF`, `OFFER_IMAGE`), `storageKey`, `mimeType`, `sizeBytes`, `serviceRecordId?`, `createdById`. Photos belong to a service record. Access is always through the API, which checks the staff member's role and branch and sends the bytes itself; a storage link is never given out. An invoice keeps one PDF file, overwritten when regenerated.
@@ -639,7 +640,7 @@ Decided in step 2.1 (2026-10-23); the earlier text called `owners` a platform ta
 
 ```
 garages            (status, expiresAt)
-users              U(email); U(inviteTokenHash); (garageId, role); U(garageId) WHERE role = 'OWNER' (exactly one owner)
+users              U(email); U(phone); U(inviteTokenHash); (garageId, role); U(garageId) WHERE role = 'OWNER' (exactly one owner)
 branches           U(garageId, code)
 garage_customers   U(garageId, ownerId); (garageId, deletedAt)
 customer_branches  PK(garageCustomerId, branchId); (branchId); U(garageCustomerId) WHERE isHome

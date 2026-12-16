@@ -13,7 +13,8 @@
     "edit": "Edit",
     "backToSearch": "← Search",
     "back": "Back",
-    "notAllowed": "Your role cannot open this page."
+    "notAllowed": "Your role cannot open this page.",
+    "close": "Close"
   },
   "errors": {
     "BAD_REQUEST": "The request was not valid.",
@@ -29,7 +30,7 @@
     "GARAGE_LOCKED": "This garage is locked.",
     "INVALID_LINK": "This link is not valid any more: it was already used or has expired. Ask for a new one.",
     "USER_ALREADY_ACTIVE": "This person already set a password. Send a password reset instead.",
-    "USER_NOT_ACTIVATED": "This person has not set a password yet. Resend the invite instead.",
+    "USER_NOT_ACTIVATED": "This person has not created a password yet. Send them a new link instead.",
     "CANNOT_MODIFY_OWNER": "The owner account is managed by Gearva support.",
     "MAIN_BRANCH_REQUIRED": "The main branch cannot be deactivated.",
     "BRANCH_HAS_STAFF": "This branch still has active staff. Move them to another branch (or deactivate them) first.",
@@ -55,7 +56,10 @@
     "PASSWORD_RESET_NOT_ALLOWED": "You cannot reset this password here. The customer can use “Forgot password” in the app if they have an email, or ask the garage owner or Gearva.",
     "PHONE_NOT_AVAILABLE": "This phone number cannot be used for this customer. It may belong to someone else.",
     "CUSTOMER_PHONE_REQUIRED": "Add the customer’s phone number first (Edit).",
-    "CUSTOMER_CONTACT_REQUIRED": "A customer needs a phone number or an email."
+    "CUSTOMER_CONTACT_REQUIRED": "A customer needs a phone number or an email.",
+    "PHONE_ALREADY_USED": "This phone number is already used by another account.",
+    "STAFF_CONTACT_REQUIRED": "They need a phone number or an email to sign in.",
+    "LINK_CONTACT_MISSING": "Add their phone number or email first (Edit)."
   },
   "nav": {
     "home": "Search",
@@ -78,14 +82,14 @@
   "login": {
     "title": "Sign in",
     "subtitle": "Gearva for garages",
-    "email": "Email",
     "password": "Password",
     "submit": "Sign in",
-    "emailInvalid": "Enter a valid email.",
     "passwordRequired": "Enter your password.",
     "forgot": "Forgot your password? Ask the garage owner to send you a reset link.",
     "newGarage": "New garage?",
-    "apply": "Apply to use Gearva"
+    "apply": "Apply to use Gearva",
+    "identifier": "Phone number or email",
+    "identifierInvalid": "Enter a valid phone number or email."
   },
   "setPassword": {
     "title": "Set your password",
@@ -96,7 +100,7 @@
     "confirm": "Repeat the password",
     "confirmMismatch": "The two passwords are not the same.",
     "submit": "Save and sign in",
-    "noToken": "This page needs the link from your email. Open the link again, or ask for a new one."
+    "noToken": "This page needs the link you were sent. Open the link again, or ask for a new one."
   },
   "ownerSetPassword": {
     "title": "Set your Gearva app password",
@@ -138,7 +142,7 @@
     "welcome": "Welcome, {name}",
     "signedInAs": "{role} at {garage}",
     "setupTitle": "Set up your garage",
-    "setupBody": "Add your branches, then invite your team. Each person gets an email to set their password.",
+    "setupBody": "Add your branches, then your team. Each person gets a link, by WhatsApp or email, to create their password.",
     "manageBranches": "Branches",
     "manageStaff": "Staff"
   },
@@ -178,39 +182,59 @@
   },
   "staff": {
     "title": "Staff",
-    "invite": "Invite someone",
-    "inviteSubmit": "Send invite",
-    "invited": "An invite was sent to {email}.",
+    "invite": "Add someone",
+    "inviteSubmit": "Add and make the link",
+    "invited": "A link to create their password was sent to {email}.",
     "name": "Name",
     "email": "Email",
     "role": "Role",
     "branch": "Branch",
     "branchHint": "Staff of one branch see only that branch's customers. Mechanics and receptionists always have one; a manager can have all branches.",
     "allBranches": "All branches",
-    "language": "Email language",
-    "languageHint": "The invite and later emails are sent in this language.",
+    "language": "Message language",
+    "languageHint": "The link message and later emails are in this language.",
     "invalid": {
       "name": "Enter a name (2 to 120 characters).",
       "email": "Enter a valid email.",
-      "branchId": "Choose a branch for mechanics and receptionists."
+      "branchId": "Choose a branch for mechanics and receptionists.",
+      "contact": "Enter a phone number or an email.",
+      "phone": "Enter a valid phone number."
     },
     "total": "{count, plural, one {# person} other {# people}}",
     "inactive": "Deactivated",
-    "invitePending": "Invite not accepted yet",
+    "invitePending": "No password yet",
     "lastLogin": "Last sign-in {date}",
     "neverSignedIn": "Never signed in",
     "ownerNote": "The owner account is managed by Gearva support.",
     "edit": "Edit",
     "saved": "The changes were saved.",
-    "resendInvite": "Resend invite",
-    "inviteSent": "A new invite was sent to {email}.",
-    "sendReset": "Send password reset",
+    "inviteSent": "A new link was sent to {email}.",
     "resetSent": "A password reset link was sent to {email}.",
     "deactivate": "Deactivate",
     "confirmDeactivate": "Deactivate {name}? They are signed out at once and cannot sign in until you activate them again.",
     "deactivated": "{name} was deactivated and signed out.",
     "activate": "Activate",
-    "activated": "{name} can sign in again."
+    "activated": "{name} can sign in again.",
+    "phone": "Phone",
+    "contactHint": "Phone, email, or both. They sign in with either.",
+    "sendBy": "Send their link by",
+    "byWhatsapp": "WhatsApp, from my phone",
+    "byEmail": "Email",
+    "inviteBy": {
+      "WHATSAPP": "Link by WhatsApp",
+      "EMAIL": "Link by email"
+    },
+    "resetBy": {
+      "WHATSAPP": "Reset by WhatsApp",
+      "EMAIL": "Reset by email"
+    },
+    "link": {
+      "title": "Send this to {name}",
+      "hint": "The link works once and is shown only here. Send it only to this person: whoever opens it can sign in as them. A new link ends the older one.",
+      "open": "Open in WhatsApp",
+      "copy": "Copy",
+      "copied": "Copied"
+    }
   },
   "search": {
     "title": "Search",

@@ -6,19 +6,22 @@ import {
   type InviteStaffInput,
   LOCALES,
   type Locale,
-  type StaffItem,
+  type StaffLinkResponse,
   inviteStaffSchema,
 } from '@gearva/contracts';
 import { Button, Field, Input, Select } from '@gearva/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 import { ApiErrorAlert } from '@/components/api-error';
 import { apiPost } from '@/lib/api';
 import { RoleAndBranchFields, branchIdValue } from './staff-fields';
 
-/** flow.md 2.1 step 3 for staff: the owner invites someone; they get an email link. */
+/**
+ * flow.md 2.1 for staff: the owner adds someone by phone, email or both (step 7.24). Their
+ * link goes by email, or the owner sends it from their own WhatsApp.
+ */
 export function InviteStaffForm({
   branches,
   defaultLocale,
@@ -26,18 +29,27 @@ export function InviteStaffForm({
 }: {
   branches: BranchItem[];
   defaultLocale: Locale;
-  onInvited: (member: StaffItem) => void;
+  onInvited: (member: StaffLinkResponse) => void;
 }) {
   const t = useTranslations('staff');
   const tLocales = useTranslations('locales');
   const form = useForm<z.input<typeof inviteStaffSchema>, unknown, InviteStaffInput>({
     resolver: zodResolver(inviteStaffSchema),
-    defaultValues: { name: '', email: '', role: 'MECHANIC', branchId: null, locale: defaultLocale },
+    defaultValues: {
+      name: '',
+      phone: '',
+      email: '',
+      role: 'MECHANIC',
+      branchId: null,
+      locale: defaultLocale,
+    },
   });
   const { errors } = form.formState;
+  const [phone, email] = useWatch({ control: form.control, name: ['phone', 'email'] });
+  const both = Boolean(phone?.trim() && email?.trim());
 
   const invite = useMutation({
-    mutationFn: (values: InviteStaffInput) => apiPost<StaffItem>('/v1/users', values),
+    mutationFn: (values: InviteStaffInput) => apiPost<StaffLinkResponse>('/v1/users', values),
     onSuccess: (member) => {
       form.reset();
       onInvited(member);
@@ -48,11 +60,27 @@ export function InviteStaffForm({
     <form
       className="space-y-4"
       noValidate
-      onSubmit={form.handleSubmit((values) => invite.mutate(values))}
+      onSubmit={form.handleSubmit((values) =>
+        // The choice is offered only with both; with one, the link goes there.
+        invite.mutate(both ? values : { ...values, sendBy: undefined }),
+      )}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t('name')} error={errors.name && t('invalid.name')}>
           <Input aria-invalid={!!errors.name} {...form.register('name')} />
+        </Field>
+        <Field
+          label={t('phone')}
+          hint={t('contactHint')}
+          error={errors.phone && (phone?.trim() ? t('invalid.phone') : t('invalid.contact'))}
+        >
+          <Input
+            type="tel"
+            inputMode="tel"
+            dir="ltr"
+            aria-invalid={!!errors.phone}
+            {...form.register('phone')}
+          />
         </Field>
         <Field label={t('email')} error={errors.email && t('invalid.email')}>
           <Input type="email" dir="ltr" aria-invalid={!!errors.email} {...form.register('email')} />
@@ -72,6 +100,14 @@ export function InviteStaffForm({
             ))}
           </Select>
         </Field>
+        {both && (
+          <Field label={t('sendBy')}>
+            <Select {...form.register('sendBy', { setValueAs: (v) => v || undefined })}>
+              <option value="WHATSAPP">{t('byWhatsapp')}</option>
+              <option value="EMAIL">{t('byEmail')}</option>
+            </Select>
+          </Field>
+        )}
       </div>
       <ApiErrorAlert error={invite.error} />
       <Button type="submit" disabled={invite.isPending}>

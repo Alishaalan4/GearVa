@@ -3,6 +3,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   type GarageDetail as Garage,
+  type GarageLinkResponse,
+  type LinkMessage,
   type SuspendGarageInput,
   suspendGarageSchema,
 } from '@gearva/contracts';
@@ -13,6 +15,8 @@ import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { ApiErrorAlert } from '@/components/api-error';
 import { Alert, Button, Card, Field, Textarea } from '@gearva/ui';
+import { WhatsappLink } from '@gearva/ui/whatsapp-link';
+import { useWhatsappLinkTexts } from '@/features/users/whatsapp-link-texts';
 import { useAdmin } from '@/features/auth/use-admin';
 import { Link } from '@/i18n/navigation';
 import { ApiError, api, apiPost } from '@/lib/api';
@@ -44,6 +48,8 @@ export function GarageDetail({ garageId }: { garageId: string }) {
   const { endDay } = useDates();
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
+  const [link, setLink] = useState<LinkMessage | null>(null);
+  const linkTexts = useWhatsappLinkTexts();
   const isSuper = useAdmin().data?.role === 'SUPER_ADMIN';
 
   const garage = useQuery({
@@ -54,12 +60,16 @@ export function GarageDetail({ garageId }: { garageId: string }) {
   // Every action answers with the updated garage, so the page updates without a reload.
   const action = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown; done: string }) =>
-      apiPost<Garage>(`/admin/v1/garages/${garageId}/${path}`, body),
-    onMutate: () => setNotice(null),
-    onSuccess: (updated, { done }) => {
+      apiPost<Garage & Partial<GarageLinkResponse>>(`/admin/v1/garages/${garageId}/${path}`, body),
+    onMutate: () => {
+      setNotice(null);
+      setLink(null);
+    },
+    onSuccess: ({ whatsapp, ...updated }, { done }) => {
       queryClient.setQueryData(['garage', garageId], updated);
       void queryClient.invalidateQueries({ queryKey: ['garages'] });
-      setNotice(done);
+      if (whatsapp) setLink(whatsapp);
+      else setNotice(done);
     },
   });
 
@@ -144,32 +154,49 @@ export function GarageDetail({ garageId }: { garageId: string }) {
                   </span>
                 )}
               </p>
-              {g.owner.hasPassword ? (
+              <div className="flex flex-wrap gap-2">
+                {/* the link passes through the sender's hands: super admins only (the API checks) */}
+                {isSuper && (
+                  <Button
+                    variant="secondary"
+                    disabled={action.isPending}
+                    onClick={() =>
+                      action.mutate({
+                        path: g.owner?.hasPassword ? 'password-reset' : 'invite',
+                        body: { sendBy: 'WHATSAPP' },
+                        done: '',
+                      })
+                    }
+                  >
+                    {g.owner.hasPassword ? t('resetWhatsapp') : t('inviteWhatsapp')}
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   disabled={action.isPending}
                   onClick={() =>
                     action.mutate({
-                      path: 'password-reset',
-                      done: t('resetSent', { email: g.owner?.email ?? '' }),
+                      path: g.owner?.hasPassword ? 'password-reset' : 'invite',
+                      body: { sendBy: 'EMAIL' },
+                      done: t(g.owner?.hasPassword ? 'resetSent' : 'inviteSent', {
+                        email: g.owner?.email ?? '',
+                      }),
                     })
                   }
                 >
-                  {t('sendReset')}
+                  {g.owner.hasPassword ? t('sendReset') : t('resendInvite')}
                 </Button>
-              ) : (
-                <Button
-                  variant="secondary"
-                  disabled={action.isPending}
-                  onClick={() =>
-                    action.mutate({
-                      path: 'invite',
-                      done: t('inviteSent', { email: g.owner?.email ?? '' }),
-                    })
-                  }
-                >
-                  {t('resendInvite')}
-                </Button>
+              </div>
+              {isSuper && (
+                <p className="text-xs text-muted">{t('whatsappTo', { phone: g.phone })}</p>
+              )}
+              {link && (
+                <WhatsappLink
+                  key={link.text}
+                  message={link}
+                  texts={linkTexts(g.owner.name)}
+                  onClose={() => setLink(null)}
+                />
               )}
             </div>
           ) : (

@@ -11,10 +11,14 @@ import {
   PASSWORD_MIN_LENGTH,
   type Paginated,
   STAFF_ROLES,
+  type LinkChannel,
+  type LinkMessage,
   type SentLink,
   type SignedOut,
 } from '@gearva/contracts';
 import { Alert, Button, Card, Field, Input, Select } from '@gearva/ui';
+import { WhatsappLink } from '@gearva/ui/whatsapp-link';
+import { useWhatsappLinkTexts } from './whatsapp-link-texts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { type FormEvent, type ReactNode, useState } from 'react';
@@ -494,10 +498,20 @@ function StaffRow({
 }) {
   const t = useTranslations('users');
   const tStaff = useTranslations('staffRoles');
+  const [message, setMessage] = useState<LinkMessage | null>(null);
+  const linkTexts = useWhatsappLinkTexts();
   const link = useMutation({
-    mutationFn: () => apiPost<SentLink>(`/admin/v1/users/staff/${user.id}/link`),
-    onSuccess: (sent) =>
-      onChanged(t(sent.kind === 'invite' ? 'inviteSent' : 'resetSent', { email: sent.email })),
+    mutationFn: (sendBy: LinkChannel) =>
+      apiPost<SentLink>(`/admin/v1/users/staff/${user.id}/link`, { sendBy }),
+    onMutate: () => setMessage(null),
+    onSuccess: (sent) => {
+      if (sent.whatsapp) setMessage(sent.whatsapp);
+      else {
+        onChanged(
+          t(sent.kind === 'invite' ? 'inviteSent' : 'resetSent', { email: sent.email ?? '' }),
+        );
+      }
+    },
   });
   const toggle = useMutation({
     mutationFn: () =>
@@ -510,7 +524,7 @@ function StaffRow({
         <Td>
           <p className="font-medium">{user.name}</p>
           <p className="text-xs text-muted" dir="ltr">
-            {user.email}
+            {[user.phone, user.email].filter(Boolean).join(' · ')}
           </p>
         </Td>
         <Td>
@@ -534,13 +548,25 @@ function StaffRow({
           <td colSpan={6}>
             <Actions>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="secondary"
-                  disabled={link.isPending || !user.isActive}
-                  onClick={() => link.mutate()}
-                >
-                  {user.hasPassword ? t('sendReset') : t('sendInvite')}
-                </Button>
+                {/* a garage owner without a phone here gets it on the garage's number */}
+                {(user.phone || user.role === 'OWNER') && (
+                  <Button
+                    variant="secondary"
+                    disabled={link.isPending || !user.isActive}
+                    onClick={() => link.mutate('WHATSAPP')}
+                  >
+                    {user.hasPassword ? t('resetWhatsapp') : t('inviteWhatsapp')}
+                  </Button>
+                )}
+                {user.email && (
+                  <Button
+                    variant="secondary"
+                    disabled={link.isPending || !user.isActive}
+                    onClick={() => link.mutate('EMAIL')}
+                  >
+                    {user.hasPassword ? t('sendReset') : t('sendInvite')}
+                  </Button>
+                )}
                 {user.role !== 'OWNER' && (
                   <Button
                     variant={user.isActive ? 'danger' : 'secondary'}
@@ -551,6 +577,14 @@ function StaffRow({
                   </Button>
                 )}
               </div>
+              {message && (
+                <WhatsappLink
+                  key={message.text}
+                  message={message}
+                  texts={linkTexts(user.name)}
+                  onClose={() => setMessage(null)}
+                />
+              )}
               {user.role === 'OWNER' && <p className="text-xs text-muted">{t('ownerHint')}</p>}
               <ApiErrorAlert error={link.error ?? toggle.error} />
               <SignOutEverywhere
@@ -683,7 +717,9 @@ function OwnerRow({
   const link = useMutation({
     mutationFn: () => apiPost<SentLink>(`/admin/v1/users/owners/${owner.id}/link`),
     onSuccess: (sent) =>
-      onChanged(t(sent.kind === 'invite' ? 'inviteSent' : 'resetSent', { email: sent.email })),
+      onChanged(
+        t(sent.kind === 'invite' ? 'inviteSent' : 'resetSent', { email: sent.email ?? '' }),
+      ),
   });
   const close = useMutation({
     mutationFn: () => apiPost<void>(`/admin/v1/users/owners/${owner.id}/close-account`),

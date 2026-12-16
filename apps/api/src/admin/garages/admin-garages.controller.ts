@@ -14,6 +14,7 @@ import {
 import {
   type CreateGarageInput,
   type GarageDetail,
+  type GarageLinkResponse,
   type GarageListItem,
   type Paginated,
   type RecordSubscriptionPaymentInput,
@@ -22,6 +23,7 @@ import {
   extendTrialSchema,
   garageListQuerySchema,
   recordSubscriptionPaymentSchema,
+  sendLinkSchema,
   suspendGarageSchema,
 } from '@gearva/contracts';
 import { ZodValidationPipe, createZodDto } from 'nestjs-zod';
@@ -37,6 +39,7 @@ import { AdminSubscriptionsService } from './admin-subscriptions.service';
 // refine, which a class cannot extend, so those bodies are validated with the schema
 // directly instead of a DTO class.
 class GarageListQueryDto extends createZodDto(garageListQuerySchema) {}
+class SendLinkDto extends createZodDto(sendLinkSchema) {}
 class SuspendGarageDto extends createZodDto(suspendGarageSchema) {}
 class ExtendTrialDto extends createZodDto(extendTrialSchema) {}
 
@@ -73,15 +76,21 @@ export class AdminGaragesController {
   @Post(':garageId/invite')
   @HttpCode(HttpStatus.OK)
   @Audit('garage.owner.invite', 'garage')
-  resendInvite(@Param('garageId', ParseUUIDPipe) garageId: string): Promise<GarageDetail> {
-    return this.garages.resendInvite(garageId);
+  resendInvite(
+    @Param('garageId', ParseUUIDPipe) garageId: string,
+    @Body() body: SendLinkDto,
+  ): Promise<GarageLinkResponse> {
+    return this.garages.resendInvite(garageId, body.sendBy);
   }
 
   @Post(':garageId/password-reset')
   @HttpCode(HttpStatus.OK)
   @Audit('garage.owner.password_reset', 'garage')
-  passwordReset(@Param('garageId', ParseUUIDPipe) garageId: string): Promise<GarageDetail> {
-    return this.garages.sendPasswordReset(garageId);
+  passwordReset(
+    @Param('garageId', ParseUUIDPipe) garageId: string,
+    @Body() body: SendLinkDto,
+  ): Promise<GarageLinkResponse> {
+    return this.garages.sendPasswordReset(garageId, body.sendBy);
   }
 
   @Post(':garageId/suspend')

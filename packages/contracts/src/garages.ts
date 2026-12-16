@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LinkMessage } from './sign-in';
 import { addMonths } from './next-due';
 import { paginationQuerySchema } from './pagination';
 import { phoneSchema } from './phone';
@@ -174,4 +175,9 @@ export interface GarageDetail extends GarageListItem {
   payments: SubscriptionPaymentItem[];
   /** suggested new expiry date for the next payment, YYYY-MM-DD */
   suggestedExpiry: string;
+}
+
+/** Sending the owner's invite or reset link (step 7.24): the garage, and the WhatsApp message. */
+export interface GarageLinkResponse extends GarageDetail {
+  whatsapp: LinkMessage | null;
 }

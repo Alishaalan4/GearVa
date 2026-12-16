@@ -17,6 +17,7 @@ export * from './owners';
 export * from './pagination';
 export * from './phone';
 export * from './reminders';
+export * from './sign-in';
 export * from './staff';
 export * from './suggestions';
 export * from './system-settings';

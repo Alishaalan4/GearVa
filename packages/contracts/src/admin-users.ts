@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { paginationQuerySchema } from './pagination';
 import { ownerPasswordSchema } from './owners';
+import type { LinkMessage } from './sign-in';
 import { PASSWORD_MIN_LENGTH, STAFF_ROLES, type StaffRole } from './staff';
 
 // The super admin's Users page (flow.md 11.8, step 5.9): Gearva's admins, every garage's
@@ -54,7 +55,7 @@ export type SetAdminPasswordInput = z.infer<typeof setAdminPasswordSchema>;
 // ---------------------------------------------------------------------------
 
 export const adminStaffQuerySchema = paginationQuerySchema.extend({
-  /** name or email */
+  /** name, email, or the end of the phone (4+ digits) */
   q: z.string().trim().max(120).optional(),
   role: z.enum(STAFF_ROLES).optional(),
   garageId: z.uuid().optional(),
@@ -64,7 +65,8 @@ export type AdminStaffQuery = z.infer<typeof adminStaffQuerySchema>;
 export interface AdminStaffItem {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
+  phone: string | null;
   role: StaffRole;
   garage: { id: string; name: string };
   /** null = all branches */
@@ -117,8 +119,10 @@ export interface SignedOut {
   sessions: number;
 }
 
-/** What a "send link" did: which email, and whether it was an invite or a reset. */
+/** What a "send link" did: an invite or a reset, to which email, or the WhatsApp message. */
 export interface SentLink {
   kind: 'invite' | 'reset';
-  email: string;
+  /** null when it goes by WhatsApp */
+  email: string | null;
+  whatsapp: LinkMessage | null;
 }

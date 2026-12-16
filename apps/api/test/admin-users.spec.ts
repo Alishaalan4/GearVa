@@ -158,13 +158,14 @@ describe('Users page (step 5.9, super admins only)', () => {
       const mechanic = await signInAsStaff(app, g, 'MECHANIC');
       const row = await platform.user.findUniqueOrThrow({ where: { id: mechanic.userId } });
       const res = await su()
-        .get(`/admin/v1/users/staff?q=${encodeURIComponent(row.email)}`)
+        .get(`/admin/v1/users/staff?q=${encodeURIComponent(row.email as string)}`)
         .expect(200);
       expect(res.body.items).toEqual([
         {
           id: mechanic.userId,
           name: 'Test MECHANIC',
           email: row.email,
+          phone: null,
           role: 'MECHANIC',
           garage: { id: g.garageId, name: expect.any(String) },
           branchName: 'Main',
@@ -194,7 +195,7 @@ describe('Users page (step 5.9, super admins only)', () => {
       await http().get('/v1/auth/me').set('Cookie', member.cookie).expect(401);
       const row = await platform.user.findUniqueOrThrow({ where: { id: member.userId } });
       expect(row.inviteTokenHash).toBeNull();
-      await staffLogin(app, row.email, 'typed by admin 1');
+      await staffLogin(app, row.email as string, 'typed by admin 1');
 
       const off = await su()
         .patch(`/admin/v1/users/staff/${member.userId}`, { isActive: false })
@@ -243,7 +244,7 @@ describe('Users page (step 5.9, super admins only)', () => {
       const session = await ownerLogin(app, owner.email);
 
       const link = await su().post(`/admin/v1/users/owners/${owner.ownerId}/link`).expect(200);
-      expect(link.body).toEqual({ kind: 'reset', email: owner.email });
+      expect(link.body).toEqual({ kind: 'reset', email: owner.email, whatsapp: null });
 
       await su()
         .post(`/admin/v1/users/owners/${owner.ownerId}/password`, { password: 'typed by admin 2' })

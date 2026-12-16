@@ -7,7 +7,14 @@
 // normally and later migrations still run.
 import { readFileSync } from 'node:fs';
 import { createPrismaClient } from '../client';
-import { type BackupInfo, migrationNames, prismaCli, restore } from './backup-tools';
+import {
+  type BackupInfo,
+  MIGRATIONS_TABLE,
+  migrationNames,
+  prismaCli,
+  restore,
+  runSql,
+} from './backup-tools';
 import { askSecret, loadEnv, toExternalUrl } from './live-database';
 
 async function main(): Promise<void> {
@@ -53,6 +60,9 @@ async function main(): Promise<void> {
       throw new Error(`The data is in, but migration ${name} could not be marked as applied`);
     }
   }
+  // As the migration of step 7.24 does, so the next backup can read the list.
+  const open = `GRANT SELECT ON "${MIGRATIONS_TABLE}" TO gearva_platform;`;
+  await runSql(url, [Buffer.from(open)], 'Opening the list of migrations');
   console.log(
     `Done: ${Object.keys(info.rows).length} tables restored. The API can start on it now.`,
   );

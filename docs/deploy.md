@@ -185,7 +185,7 @@ The free Postgres expires 30 days after it was made. A backup holds every row of
 2. In the Gearva folder: `npm run backup -w @gearva/database`, paste the value (it stays hidden), Enter.
 3. **You should see** "Backup OK" with the number of garages, customers and invoices, and the file in `Desktop/Gearva-backups`. Keep the `.dump` and the `.json` together.
 
-It only reads the live database. The copy is restored into a temporary local database and every table is counted against the original, at the same moment; a copy that does not match is not kept. The code must be the version that is live.
+It only reads the live database. The copy is restored into a temporary local database and every table is counted against the original, at the same moment; a copy that does not match is not kept. It works before a push too: when the code is ahead of the live database, the new migrations are also run on the copy, which tries them on the real data first.
 
 **Put a backup into a new database:**
 1. Make the new database on Render (same region and Postgres 17), then `bootstrap:render` (Part D, steps 1 to 3). Do **not** add its URLs to gearva-api yet: the API would fill the database first.

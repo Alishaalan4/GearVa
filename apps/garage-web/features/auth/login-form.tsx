@@ -1,28 +1,33 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { type StaffLoginInput, type StaffProfile, staffLoginSchema } from '@gearva/contracts';
+import { type StaffLoginInput, type StaffProfile, signInIdentifierSchema } from '@gearva/contracts';
 import { Button, Field, Input } from '@gearva/ui';
 import { PasswordInput } from '@gearva/ui/password-input';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { ApiErrorAlert } from '@/components/api-error';
 import { Link, useRouter } from '@/i18n/navigation';
 import { apiPost, lockReasonOf } from '@/lib/api';
 import { AuthLayout } from './auth-layout';
 import { STAFF_QUERY_KEY } from './use-staff';
 
-/** flow.md 2.2: email + password. A locked garage gets the lock screen (Providers). */
+const formSchema = z.object({
+  identifier: signInIdentifierSchema,
+  password: z.string().min(1).max(200),
+});
+
+/** flow.md 2.2: phone or email + password. A locked garage gets the lock screen (Providers). */
 export function LoginForm() {
   const t = useTranslations('login');
   const tp = useTranslations('password');
   const router = useRouter();
   const queryClient = useQueryClient();
-  const form = useForm<z.input<typeof staffLoginSchema>, unknown, StaffLoginInput>({
-    resolver: zodResolver(staffLoginSchema),
-    defaultValues: { email: '', password: '' },
+  const form = useForm<{ identifier: string; password: string }, unknown, StaffLoginInput>({
+    resolver: zodResolver(formSchema),
+    defaultValues: { identifier: '', password: '' },
   });
   const login = useMutation({
     mutationFn: (values: StaffLoginInput) => apiPost<StaffProfile>('/v1/auth/login', values),
@@ -41,13 +46,12 @@ export function LoginForm() {
         noValidate
         onSubmit={form.handleSubmit((values) => login.mutate(values))}
       >
-        <Field label={t('email')} error={errors.email && t('emailInvalid')}>
+        <Field label={t('identifier')} error={errors.identifier && t('identifierInvalid')}>
           <Input
-            type="email"
             autoComplete="username"
             dir="ltr"
-            aria-invalid={!!errors.email}
-            {...form.register('email')}
+            aria-invalid={!!errors.identifier}
+            {...form.register('identifier')}
           />
         </Field>
         <Field label={t('password')} error={errors.password && t('passwordRequired')}>

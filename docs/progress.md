@@ -81,7 +81,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.20 Database backup and restore | Done | 5ade55f |
 | 7 | 7.21 Next.js security update (16.4.6) | Done | 4485e82 |
 | 7 | 7.22 API packages security update | Done | b34765a |
-| 7 | 7.23 Customers sign in by phone or email; no invite; garage reset | Written, awaiting push | |
+| 7 | 7.23 Customers sign in by phone or email; no invite; garage reset | Done | c766ba1 |
+| 7 | 7.24 Staff by phone; links by WhatsApp; backup before a push | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3029,6 +3030,33 @@ User decision (2026-12-15): many customers have only a phone number, so a custom
 
 **Verified:** all API tests (422) and database tests (39) pass; lint, typecheck, format, builds. The migration on a copy of the local database with prepared cases (shared, taken and existing emails). The built apps in a browser: adding by email, first sign-in, reset, adding the phone, the hourly limit, the website pages and the admin page.
 
-**Commit:** _(pending)_ "Step 7.23: customers sign in by phone or email"
+**Commit:** c766ba1 "Step 7.23: customers sign in by phone or email"
+
+---
+
+## 7.24 Staff by phone, links by WhatsApp (2026-12-16)
+
+**Summary**
+User requests: add staff by phone and send their link on WhatsApp; send a garage's invite or password reset from admin by WhatsApp, not only email.
+- **Staff:** a phone, an email or both; they sign in with either. The owner can add or change both later. Existing staff keep their email and password.
+- **Links by WhatsApp:** the owner (for staff) or a super admin (for a garage owner, or any staff member) gets the ready message with the one-time link and sends it from their own WhatsApp, or copies it. The link is shown once, works once (7 days, a reset 24 hours), and is not stored in the log or the audit. A plain admin can only send by email, because the link opens the garage's owner account.
+- **Backup:** `npm run backup` failed before a push, when the code was ahead of the live database (user report 2026-12-16). It now finds how far behind the live database is, runs the new migrations on the copy, and says so; the backup notes the live version. The platform role may read Prisma's migration list, so later it does not have to work it out.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/database/prisma/migrations/20261216180000_staff_phone`, `schema.prisma` | `users.phone`, email optional, the list readable |
+| `packages/database/src/scripts/backup-db.ts`, `backup-tools.ts`, `restore-db.ts` | The backup before a push |
+| `packages/contracts/src/sign-in.ts` (new), `staff.ts`, `owners.ts`, `admin-users.ts`, `garages.ts`, `errors.ts` | Phone or email, links |
+| `apps/api/src/auth/*`, `users/*`, `admin/garages/*`, `admin/users/*`, `notifications/templates/whatsapp-links.ts` (new) | The API |
+| `packages/ui/src/whatsapp-link.tsx` (new) | The message panel |
+| `apps/garage-web/features/staff/*`, `auth/login-form.tsx`, `apps/admin/features/garages/garage-detail.tsx`, `users/*`, `messages` | The screens |
+| `apps/api/test/staff-phone.spec.ts` (new) | 10 tests |
+
+**Doc changes:** flow.md 1, 2.1, 2.2, 11.8; database.md 4.2, 4.6, 7; deploy.md (backup); README (decision).
+
+**Verified:** all API tests (432) and database tests (39) pass; lint, typecheck, format, builds. The built apps in a browser: adding by phone, the message and its number, creating the password, the link used twice, signing in with a local number, resets by WhatsApp from the garage and from admin, Arabic, phone width. The backup on a database of the same version, one update behind (list readable or not), and after a restore.
+
+**Commit:** _(pending)_ "Step 7.24: staff by phone, links by WhatsApp"
 
 ---

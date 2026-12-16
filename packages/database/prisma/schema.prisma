@@ -380,8 +380,10 @@ model User {
   garageId        String    @map("garage_id") @db.Uuid
   // null = access to all branches (owner/manager)
   branchId        String?   @map("branch_id") @db.Uuid
-  // globally unique login identity, stored lowercase
-  email           String    @unique
+  // how they sign in (step 7.24): an email (lowercase), a phone (E.164), or both; each
+  // globally unique, at least one (a CHECK, SQL)
+  email           String?   @unique
+  phone           String?   @unique
   passwordHash    String?   @map("password_hash")
   name            String
   role            StaffRole

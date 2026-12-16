@@ -341,7 +341,7 @@ WhatsApp channel, appointment booking, parts and inventory, monthly report, cust
 | Daytime sending window | 09:00 to 20:00 garage time | Phase 4 |
 | Fair-use message cap per garage | 2,000 reminder emails per month by default; a system setting the admin changes from real cost data (step 5.3) | Phase 5 |
 | VAT on invoices | **Decided 2026-11-02:** off by default; a garage setting turns it on after its accountant confirms | Phase 3 |
-| Owner app login | **Decided 2026-10-29:** email + password, not phone + one-time code. **Settled 2026-11-15:** the garage sends an invite link (the customer's email is needed) and the owner sets the password on a web page; reset by the same link; one login per person shows every garage they are a customer of | Phase 6 |
+| Owner app login | **Decided 2026-12-15 (step 7.23):** phone number or email + a password the customer creates in the app the first time; no invite and no one-time code (before: email + password through an invite link, 2026-11-15). Garage staff also sign in with a phone or email, and create their password through a one-time link by WhatsApp or email (step 7.24). flow.md 2.2, 2.4 |
 
 ---
 

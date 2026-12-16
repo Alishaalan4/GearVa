@@ -40,7 +40,8 @@
     "NO_LOGIN_EMAIL": "This person has no app login yet: a garage must invite them first.",
     "CANNOT_MODIFY_OWNER": "A garage owner is not switched off here: suspend the garage instead.",
     "BRANCH_INACTIVE": "This person works in a branch that is switched off.",
-    "NO_GARAGES_MATCH": "No garage matches. Choose other statuses or garages."
+    "NO_GARAGES_MATCH": "No garage matches. Choose other statuses or garages.",
+    "LINK_CONTACT_MISSING": "This person has no phone number or email to send the link to."
   },
   "nav": {
     "brand": "Gearva Admin",
@@ -187,8 +188,8 @@
     "passwordSet": "Has set a password",
     "invitePending": "Has not accepted the invite yet",
     "linkExpires": "Current link expires {date}",
-    "resendInvite": "Resend invite",
-    "sendReset": "Send password reset",
+    "resendInvite": "Invite by email",
+    "sendReset": "Reset by email",
     "inviteSent": "A new invite was sent to {email}.",
     "resetSent": "A password reset link was sent to {email}.",
     "branches": "Branches",
@@ -204,7 +205,10 @@
     "reactivate": "Reactivate garage",
     "suspended": "The garage was suspended.",
     "reactivated": "The garage was reactivated.",
-    "auditLog": "This garage's audit log"
+    "auditLog": "This garage's audit log",
+    "resetWhatsapp": "Reset by WhatsApp",
+    "inviteWhatsapp": "Invite by WhatsApp",
+    "whatsappTo": "WhatsApp goes to the garage’s number, {phone}."
   },
   "subscription": {
     "title": "Subscription",
@@ -500,7 +504,7 @@
     "newPasswordHint": "At least {min} characters. Tell it to the person; all their sessions end.",
     "setPassword": "Set this password",
     "passwordSet": "Password set. Their sessions were ended and any old link no longer works.",
-    "searchStaff": "Name or email",
+    "searchStaff": "Name, phone or email",
     "searchOwners": "Name, phone or email",
     "search": "Search",
     "allRoles": "All roles",
@@ -524,7 +528,9 @@
     "signOutEverywhere": "Sign out everywhere",
     "signOutHint": "Ends every session on every device now. The password stays the same.",
     "signedOut": "{count, plural, =0 {No open session was found.} one {Signed out of # session.} other {Signed out of # sessions.}}",
-    "letterAndNumber": "With a letter and a number."
+    "letterAndNumber": "With a letter and a number.",
+    "resetWhatsapp": "Reset by WhatsApp",
+    "inviteWhatsapp": "Link by WhatsApp"
   },
   "audit": {
     "title": "Audit log",
@@ -632,5 +638,13 @@
   "password": {
     "show": "Show password",
     "hide": "Hide password"
+  },
+  "whatsappLink": {
+    "title": "Send this to {name}",
+    "hint": "The link works once and is shown only here. Send it only to this person: whoever opens it can sign in as them. A new link ends the older one.",
+    "open": "Open in WhatsApp",
+    "copy": "Copy",
+    "copied": "Copied",
+    "close": "Close"
   }
 }

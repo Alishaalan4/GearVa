@@ -23,6 +23,7 @@ import {
   createAdminUserSchema,
   setAdminPasswordSchema,
   setOwnerPasswordSchema,
+  sendLinkSchema,
   setUserPasswordSchema,
   updateAdminStaffSchema,
   updateAdminUserSchema,
@@ -37,6 +38,7 @@ class UpdateAdminUserDto extends createZodDto(updateAdminUserSchema) {}
 class SetAdminPasswordDto extends createZodDto(setAdminPasswordSchema) {}
 class AdminStaffQueryDto extends createZodDto(adminStaffQuerySchema) {}
 class UpdateAdminStaffDto extends createZodDto(updateAdminStaffSchema) {}
+class SendLinkDto extends createZodDto(sendLinkSchema) {}
 class SetUserPasswordDto extends createZodDto(setUserPasswordSchema) {}
 class SetOwnerPasswordDto extends createZodDto(setOwnerPasswordSchema) {}
 class AdminOwnersQueryDto extends createZodDto(adminOwnersQuerySchema) {}
@@ -106,8 +108,11 @@ export class AdminUsersController {
   @Post('staff/:userId/link')
   @HttpCode(HttpStatus.OK)
   @Audit('admin.users.staff.link', 'user')
-  sendStaffLink(@Param('userId', ParseUUIDPipe) userId: string): Promise<SentLink> {
-    return this.users.sendStaffLink(userId);
+  sendStaffLink(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: SendLinkDto,
+  ): Promise<SentLink> {
+    return this.users.sendStaffLink(userId, body.sendBy);
   }
 
   @Post('staff/:userId/password')

@@ -1,7 +1,7 @@
 // Shared by backup-db.ts and restore-db.ts: pg_dump and pg_restore from the Postgres image
 // the local database already uses, and the row count of every table.
 import { spawn, spawnSync } from 'node:child_process';
-import { createReadStream, createWriteStream, readdirSync } from 'node:fs';
+import { createReadStream, createWriteStream, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -97,7 +97,7 @@ export async function dump(url: URL, snapshot: string, file: string): Promise<vo
 
 /** Into an empty database, as the role that will own the tables (gearva_migrator). */
 export async function restore(url: URL, file: string): Promise<void> {
-  const { args, env } = connection(url);
+  const { env } = connection(url);
   // The whole file is read before the first write, so a damaged one changes nothing.
   const read = spawn('docker', [...docker('pg_restore'), '--no-owner', '-f', '-'], {
     env,
@@ -113,7 +113,13 @@ export async function restore(url: URL, file: string): Promise<void> {
   await finished(read, 'Reading the backup');
   for (const result of await reading) if (result.status === 'rejected') throw result.reason;
 
-  const write = spawn(
+  await runSql(url, sql, 'Restoring');
+}
+
+/** Everything or nothing, as the role in the URL. */
+export async function runSql(url: URL, sql: Buffer[], what: string): Promise<void> {
+  const { args, env } = connection(url);
+  const child = spawn(
     'docker',
     [
       ...docker('psql'),
@@ -124,9 +130,29 @@ export async function restore(url: URL, file: string): Promise<void> {
     { env, stdio: ['pipe', 'inherit', 'inherit'] },
   );
   // psql's own message says more than the broken pipe it leaves behind.
-  const writing = Promise.allSettled([pipeline(Readable.from(sql), write.stdin!)]);
-  await finished(write, 'Restoring');
+  const writing = Promise.allSettled([pipeline(Readable.from(sql), child.stdin!)]);
+  await finished(child, what);
   for (const result of await writing) if (result.status === 'rejected') throw result.reason;
+}
+
+export function migrationSql(name: string): Buffer {
+  return readFileSync(join(packageRoot, 'prisma/migrations', name, 'migration.sql'));
+}
+
+/**
+ * The migrations a database has, or null before step 7.24, which lets the platform role
+ * read Prisma's list.
+ */
+export async function appliedMigrations(db: Reader): Promise<string[] | null> {
+  const [row] = await db.$queryRawUnsafe<{ readable: boolean | null }[]>(
+    `SELECT has_table_privilege(to_regclass('public.${MIGRATIONS_TABLE}'), 'SELECT') AS readable`,
+  );
+  if (!row?.readable) return null;
+  const rows = await db.$queryRawUnsafe<{ name: string }[]>(
+    `SELECT migration_name AS name FROM "${MIGRATIONS_TABLE}"
+     WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY 1`,
+  );
+  return rows.map((r) => r.name);
 }
 
 export function prismaCli(args: string[], url: URL, quiet = true): number {

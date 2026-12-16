@@ -3,14 +3,17 @@ import {
   type CreateGarageInput,
   ERROR_CODES,
   type GarageDetail,
+  type GarageLinkResponse,
   type GarageListItem,
+  type LinkChannel,
   type GarageListQuery,
   type Paginated,
   type SuspendGarageInput,
   suggestNewExpiry,
 } from '@gearva/contracts';
-import { Prisma, type Garage, type Notification } from '@gearva/database';
-import { UserAccessLinksService } from '../../auth/user-access-links.service';
+import { Prisma, type Garage } from '@gearva/database';
+import { type IssuedLink, UserAccessLinksService } from '../../auth/user-access-links.service';
+import { requireSuperAdmin } from '../admin-roles';
 import { RequestContext } from '../../common/context/request-context';
 import { PlatformDb } from '../../common/db/platform-db';
 import { SystemSettingsService } from '../../system-settings/system-settings.service';
@@ -74,7 +77,7 @@ export class AdminGaragesService {
     const now = new Date();
     const { trialDays } = await this.systemSettings.get();
 
-    let invite: Notification;
+    let invite: IssuedLink;
     let garageId: string;
     try {
       ({ garageId, invite } = await this.platformDb.client.$transaction(async (tx) => {
@@ -126,7 +129,7 @@ export class AdminGaragesService {
       throw error;
     }
 
-    await this.links.dispatch(invite);
+    await this.links.dispatch(invite.notification);
     return this.detail(garageId);
   }
 
@@ -183,7 +186,8 @@ export class AdminGaragesService {
         ? {
             id: owner.id,
             name: owner.name,
-            email: owner.email,
+            // always there: the admin creates this account with it
+            email: owner.email ?? garage.email,
             hasPassword: owner.passwordHash !== null,
             linkExpiresAt: iso(owner.inviteExpiresAt),
             lastLoginAt: iso(owner.lastLoginAt),
@@ -216,7 +220,8 @@ export class AdminGaragesService {
   }
 
   /** flow.md 2.1 step 5: a new invite link, while the owner has not set a password yet. */
-  async resendInvite(garageId: string): Promise<GarageDetail> {
+  async resendInvite(garageId: string, sendBy?: LinkChannel): Promise<GarageLinkResponse> {
+    this.assertMayHoldLink(sendBy);
     const { garage, owner } = await this.garageAndOwner(garageId);
     if (owner.passwordHash) {
       throw new AppException(
@@ -226,14 +231,21 @@ export class AdminGaragesService {
       );
     }
     const invite = await this.platformDb.client.$transaction((tx) =>
-      this.links.issue(tx, owner, garage.name, 'invite'),
+      this.links.issue(
+        tx,
+        { ...owner, phone: garage.phone },
+        garage.name,
+        'invite',
+        sendBy ?? 'EMAIL',
+      ),
     );
-    await this.links.dispatch(invite);
-    return this.detail(garageId);
+    await this.links.dispatch(invite.notification);
+    return { ...(await this.detail(garageId)), whatsapp: invite.whatsapp };
   }
 
   /** flow.md 2.1 step 5: a reset link for an owner who already has a password. */
-  async sendPasswordReset(garageId: string): Promise<GarageDetail> {
+  async sendPasswordReset(garageId: string, sendBy?: LinkChannel): Promise<GarageLinkResponse> {
+    this.assertMayHoldLink(sendBy);
     const { garage, owner } = await this.garageAndOwner(garageId);
     if (!owner.passwordHash) {
       throw new AppException(
@@ -243,10 +255,24 @@ export class AdminGaragesService {
       );
     }
     const reset = await this.platformDb.client.$transaction((tx) =>
-      this.links.issue(tx, owner, garage.name, 'reset'),
+      this.links.issue(
+        tx,
+        { ...owner, phone: garage.phone },
+        garage.name,
+        'reset',
+        sendBy ?? 'EMAIL',
+      ),
     );
-    await this.links.dispatch(reset);
-    return this.detail(garageId);
+    await this.links.dispatch(reset.notification);
+    return { ...(await this.detail(garageId)), whatsapp: reset.whatsapp };
+  }
+
+  /**
+   * Step 7.24: by WhatsApp the link passes through the sender's hands, and it opens the
+   * garage's owner account. Only a super admin, who may set that password anyway (11.8).
+   */
+  private assertMayHoldLink(sendBy: LinkChannel | undefined): void {
+    if (sendBy === 'WHATSAPP') requireSuperAdmin(this.context);
   }
 
   /** flow.md 11.1: the lock guard (step 1.6) blocks the garage from the next request on. */

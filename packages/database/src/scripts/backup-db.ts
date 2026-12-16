@@ -4,6 +4,8 @@
 // Copies the whole database to Desktop/Gearva-backups and proves the copy: it is restored
 // into a temporary local database, every table's rows are counted and compared with the
 // original, and the tables are compared with the schema. A backup that fails is deleted.
+// Before a push the live database is behind this code: the new migrations are then run on
+// the copy too, which also tries them on the real data before they go live.
 // Only reads the live database. Needs Docker and the local database (`npm run db:up`).
 //
 // The URL is gearva-api's PLATFORM_DATABASE_URL on Render. The platform role may read every
@@ -14,13 +16,16 @@ import { join } from 'node:path';
 import { createPrismaClient } from '../client';
 import {
   type BackupInfo,
+  appliedMigrations,
   assertReadsEverything,
   assertSameRows,
   countRows,
   dump,
   migrationNames,
+  migrationSql,
   prismaCli,
   restore,
+  runSql,
 } from './backup-tools';
 import { askSecret, loadEnv, toExternalUrl } from './live-database';
 
@@ -37,8 +42,14 @@ async function sourceUrl(): Promise<URL> {
   return url;
 }
 
+interface Source {
+  rows: Record<string, number>;
+  /** null when the database does not let us read it: then it is worked out (see check) */
+  applied: string[] | null;
+}
+
 /** The dump and the counts come from the same moment, even while garages are working. */
-async function copy(url: URL, file: string): Promise<Record<string, number>> {
+async function copy(url: URL, file: string): Promise<Source> {
   const db = createPrismaClient(url.toString());
   try {
     return await db.$transaction(
@@ -48,8 +59,9 @@ async function copy(url: URL, file: string): Promise<Record<string, number>> {
         );
         await assertReadsEverything(tx);
         const rows = await countRows(tx);
+        const applied = await appliedMigrations(tx);
         await dump(url, row!.id, file);
-        return rows;
+        return { rows, applied };
       },
       { isolationLevel: 'RepeatableRead', timeout: 30 * 60_000, maxWait: 60_000 },
     );
@@ -58,7 +70,11 @@ async function copy(url: URL, file: string): Promise<Record<string, number>> {
   }
 }
 
-async function check(file: string, rows: Record<string, number>): Promise<void> {
+/** How many migrations the live database may be behind when its list cannot be read. */
+const MAX_BEHIND = 5;
+
+/** Returns the migrations the backup's tables come from. */
+async function check(file: string, { rows, applied }: Source): Promise<string[]> {
   const url = new URL(process.env.MIGRATION_DATABASE_URL!);
   const platform = new URL(process.env.PLATFORM_DATABASE_URL!);
   if (!['localhost', '127.0.0.1'].includes(url.hostname)) {
@@ -66,17 +82,13 @@ async function check(file: string, rows: Record<string, number>): Promise<void> 
   }
   const server = createPrismaClient(url.toString());
   url.pathname = platform.pathname = `/${CHECK_DATABASE}`;
-  try {
-    await server.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${CHECK_DATABASE}"`);
+  const fresh = async () => {
+    await server.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${CHECK_DATABASE}" WITH (FORCE)`);
     await server.$executeRawUnsafe(`CREATE DATABASE "${CHECK_DATABASE}"`);
     await restore(url, file);
-    const db = createPrismaClient(platform.toString());
-    try {
-      assertSameRows(rows, await countRows(db));
-    } finally {
-      await db.$disconnect();
-    }
-    const differs = prismaCli(
+  };
+  const sameAsSchema = () =>
+    prismaCli(
       [
         'migrate',
         'diff',
@@ -86,14 +98,50 @@ async function check(file: string, rows: Record<string, number>): Promise<void> 
         '--exit-code',
       ],
       url,
-    );
-    if (differs !== 0) {
-      throw new Error(
-        'The database is not at the same version as this code. Push, wait until gearva-api is Live, and try again',
-      );
+    ) === 0;
+
+  try {
+    await fresh();
+    const db = createPrismaClient(platform.toString());
+    try {
+      assertSameRows(rows, await countRows(db));
+    } finally {
+      await db.$disconnect();
     }
+
+    const known = migrationNames();
+    if (applied) {
+      const newer = applied.filter((name) => !known.includes(name));
+      if (newer.length > 0) {
+        throw new Error(
+          `This code is older than the live database. Run "git pull" first (${newer.join(', ')})`,
+        );
+      }
+    }
+    const pending = applied ? known.filter((name) => !applied.includes(name)) : null;
+    for (let behind = pending?.length ?? 0; behind <= (pending?.length ?? MAX_BEHIND); behind++) {
+      const toRun = pending ?? known.slice(known.length - behind);
+      if (!pending && behind > 0) await fresh();
+      try {
+        for (const name of toRun) await runSql(url, [migrationSql(name)], `Trying ${name}`);
+      } catch (error) {
+        if (pending) throw error;
+        continue;
+      }
+      if (sameAsSchema()) {
+        if (toRun.length > 0) {
+          console.log(
+            `The live database is ${toRun.length} update(s) behind this code (not pushed yet). They were tried on the copy and work.`,
+          );
+        }
+        return known.filter((name) => !toRun.includes(name));
+      }
+    }
+    throw new Error(
+      'The live database and this code do not belong together. Push, wait until gearva-api is Live, and try again',
+    );
   } finally {
-    await server.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${CHECK_DATABASE}"`);
+    await server.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${CHECK_DATABASE}" WITH (FORCE)`);
     await server.$disconnect();
   }
 }
@@ -111,14 +159,15 @@ async function main(): Promise<void> {
 
   try {
     console.log('Copying the database...');
-    const rows = await copy(url, unchecked);
+    const source = await copy(url, unchecked);
+    const { rows } = source;
     console.log('Checking the copy: restoring it on this computer and counting...');
-    await check(unchecked, rows);
+    const migrations = await check(unchecked, source);
     renameSync(unchecked, file);
     const info: BackupInfo = {
       takenAt: now.toISOString(),
       database: url.hostname,
-      migrations: migrationNames(),
+      migrations,
       rows,
     };
     writeFileSync(file.replace(/\.dump$/, '.json'), `${JSON.stringify(info, null, 2)}\n`);

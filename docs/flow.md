@@ -10,7 +10,7 @@ How the system behaves, step by step. `database.md` defines the tables used here
 |---|---|---|
 | Super admin / admin | V2 `admin` | Email + password, plus a TOTP code if the admin turned on 2FA (optional, recommended) |
 | Garage OWNER | V1 `garage-web` | Email + password (invite link sets the password) |
-| MANAGER, MECHANIC, RECEPTIONIST | V1 `garage-web` | Email + password |
+| MANAGER, MECHANIC, RECEPTIONIST | V1 `garage-web` | Phone number or email + password, which they create through a one-time link (section 2.2) |
 | Car owner (customer) | V3 owner app (Flutter) | Phone number or email + password, which they create the first time (section 2.4) |
 | System | background jobs | n/a |
 
@@ -70,24 +70,26 @@ Details (Phase 1, step 1.5):
 - Trial: `trialEndsAt = now + 30 days` (constant until `trial.days` exists in Phase 5). Paid: the admin picks the last paid day; `expiresAt` is the end of that day (UTC).
 - Main branch: `code = BR1`, named after the garage.
 - Links: the invite lasts 7 days; a password reset lasts 24 hours. Both are `app.gearva.online/set-password?token=...` (`gearva.online` until step 7.9; old links are sent on to the new address) and share `users.inviteTokenHash` (only the token's SHA-256 is stored); a new link replaces the previous one. Resend invite only while the owner has no password (`OWNER_ALREADY_ACTIVE`), reset only after (`OWNER_NOT_ACTIVATED`).
+- **By WhatsApp (step 7.24):** `sendBy: "WHATSAPP"` on the invite and the reset answers with the message (`whatsapp: { phone, text }`), in the person's language and with the link in it; the admin sends it from their own WhatsApp to the garage's number. The link passes through the sender's hands and opens the owner account, so **only a super admin** may (a plain admin sends by email). It is returned once and stored nowhere: the notification row is `WHATSAPP`, `SENT`, without the link.
 - Endpoints: `POST /admin/v1/garages`, `GET /admin/v1/garages` (`q`, `status`, pagination), `GET /admin/v1/garages/:garageId`, `POST .../:garageId/invite`, `.../password-reset`, `.../suspend` (reason required), `.../reactivate` (back to `TRIAL` if unpaid with a trial, else `ACTIVE`). Each mutation writes an audit row with the garage id.
 
 ### 2.2 Login (garage staff)
-1. `POST /v1/auth/login` with email and password.
-2. Auth looks up the user by email (platform DB role), checks `isActive`, verifies the argon2 hash, and loads the garage.
+1. `POST /v1/auth/login` with `identifier` (a phone number in any format, or an email; step 7.24) and password. `email` is still read.
+2. Auth looks up the user by phone or email (platform DB role), checks `isActive`, verifies the argon2 hash, and loads the garage.
 3. If the garage is `SUSPENDED` or expired, return `GARAGE_LOCKED` (the web app shows a lock screen with the garage's renewal message).
 4. Otherwise create a session, set httpOnly access (15 min) and refresh (30 days, rotated) cookies, host-only on `app.gearva.online` (`gearva.online` until step 7.9) through the app's API forwarding (README 5.2).
-5. Login attempts are rate limited per IP and per email.
+5. Login attempts are rate limited per IP and per person (one counter, whether they type the phone or the email).
 
 Details (Phase 1, step 1.6):
 - **Set password** (`POST /v1/auth/set-password` with `token` and `password`, at least 10 characters): the invite and the reset link both land here. The link must be unused and not expired (else `INVALID_LINK`). The password is saved, the link is cleared, every other session of that user is ended, and the user is signed in, unless the garage is locked (`GARAGE_LOCKED`; the password stays set).
 - Other endpoints: `POST /v1/auth/refresh` (rotation, as for admins; refused with `GARAGE_LOCKED` when locked), `POST /v1/auth/logout`, `GET /v1/auth/me` (the user and their garage). Login and set-password update `users.lastLoginAt` and `garages.lastLoginAt`, and write a `user.login` / `user.set_password` audit row.
-- Staff have no 2FA. The per-email lockout (10 failures, 15 minutes) is separate from the admin one.
+- **Staff by phone (step 7.24):** the owner adds someone with a phone, an email or both (at least one; each belongs to one staff account in all of Gearva: `PHONE_ALREADY_USED`, `EMAIL_ALREADY_USED`), and may change them later (`STAFF_CONTACT_REQUIRED` when none would be left). `POST /v1/users`, `.../:id/invite` and `.../:id/password-reset` take `sendBy` (`EMAIL` or `WHATSAPP`; left out: email when there is one) and answer with `whatsapp`, as in 2.1; `LINK_CONTACT_MISSING` when there is nowhere to send it. Unlike customers (2.4), staff always need the link: an account sees every customer of its branch.
+- Staff have no 2FA. The per-person lockout (10 failures, 15 minutes) is separate from the admin one.
 
 Garage web app (step 1.6b):
 - English is the default language (decision 2026-10-21) and the browser's language is ignored. Every screen has a switch to Arabic (right-to-left) and back. The choice is remembered on that device for a year (cookie `gv_locale`), so a link without `/en` or `/ar` (such as the invite link `/set-password?token=...` or a bookmark) opens in the language the person last chose, and in English if they never chose.
 - Pages: `/login`, `/set-password?token=...` (password typed twice; signs the person in), the signed-in home page, and for the OWNER only `/settings/branches` and `/settings/staff`. Other roles see only the home page until Phase 2.
-- There is no "forgot password" self-service: staff ask the owner for a reset link; the owner asks Gearva (admin, section 2.1).
+- There is no "forgot password" self-service: staff ask the owner for a reset link (WhatsApp or email); the owner asks Gearva (admin, section 2.1).
 - Any answer `GARAGE_LOCKED` (at login, set-password, refresh or mid-session) replaces the app with the lock screen for `details.reason`, with "Try again" and "Sign out".
 
 ### 2.3 Admin login
@@ -610,7 +612,7 @@ Extra branches are billed ($100 a year each, section 11.1), so **only Gearva add
 The super admin's page for every account in Gearva. **Super admins only**: the page and every endpoint check it (`FORBIDDEN` for a regular admin). Passwords can be changed in two ways (user decision): a **link** the person uses to choose their own password, or a password the super admin **types** and tells the person. Every password change ends that person's sessions and voids any open link; every action writes an audit row.
 
 - **Admins** (`/admin/v1/users/admins`): list; add an admin (name, email, role, a typed password of 12+ characters); change name, role, on/off; set a password; turn off 2FA (a lost phone: the secret and recovery codes are deleted, the admin can turn it on again). Nobody switches themselves off or changes their own role (`CANNOT_MODIFY_SELF`), and one active super admin always remains (`LAST_SUPER_ADMIN`). Admins get no emails: a notification row needs a garage, and admins have none, so their passwords are typed.
-- **Garage staff of every garage** (`/admin/v1/users/staff`, search by name or email, filter by role and garage): garage, branch, role, password set or not, last sign-in. Send a link (an invite if no password yet, else a reset, as in 2.1, logged under that garage); set a password (10+); switch off or on. A garage's owner is not switched off here (`CANNOT_MODIFY_OWNER`: suspend the garage), and nobody comes back into a branch that is off (`BRANCH_INACTIVE`).
+- **Garage staff of every garage** (`/admin/v1/users/staff`, search by name, email or the end of the phone, filter by role and garage): garage, branch, role, password set or not, last sign-in. Send a link (an invite if no password yet, else a reset, as in 2.1, by email or WhatsApp, logged under that garage); set a password (10+); switch off or on. A garage's owner is not switched off here (`CANNOT_MODIFY_OWNER`: suspend the garage), and nobody comes back into a branch that is off (`BRANCH_INACTIVE`).
 - **Car owners** (`/admin/v1/users/owners`, search by name, the end of the phone or email; filter by app account: `ACTIVE`, `NONE`): phone, login email, their garages, last sign-in. Send the set-password link (the forgot-password email, 2.4 step 4) to someone with a login email; set a password (8+, a letter and a number); close the app account (as the owner can in the app: email, password, sessions and phones removed; garage records stay). A person with no login email gets no link (`NO_LOGIN_EMAIL`), only a password. Opening this list is personal data across garages, so each load writes an `admin.users.owners.view` audit row (there is no single garage for `admin_access_logs`). The login email cannot be changed here or by a garage (it is fixed once the password is set); when it must change, the developer runs `npm run owner:email -w @gearva/database -- <current> <new> --yes` (step 7.16): the garages' contact emails that were the old one follow, the owner is signed out everywhere, and an `owner.email_changed` audit row (actor SYSTEM) is written.
 - **Sign out everywhere** (step 5.10), for an admin, a staff member or a car owner: `POST /admin/v1/users/{admins|staff|owners}/:id/sign-out` ends every open session of that person on every device now (their next request answers 401) and keeps the password; it answers how many sessions were ended. For a lost phone or a shared computer. Not for yourself (`CANNOT_MODIFY_SELF`): an admin signs themselves out from their own pages.
 

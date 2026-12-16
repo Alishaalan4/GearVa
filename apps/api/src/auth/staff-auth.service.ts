@@ -103,24 +103,29 @@ export class StaffAuthService {
     return this.completeLogin(updated, meta);
   }
 
-  /** flow.md 2.2: same error for unknown email, wrong password and inactive user. */
+  /**
+   * flow.md 2.2: by phone or email. Same error for an unknown one, a wrong password and an
+   * inactive user; one lockout counter for a person, whichever of the two they type.
+   */
   async login(
     input: StaffLoginInput,
     meta: ClientMeta,
   ): Promise<{ profile: StaffProfile; tokens: StaffTokens }> {
-    await this.attempts.assertNotLockedOut('staff', input.email);
+    const { identifier } = input;
     const user = await this.platformDb.client.user.findUnique({
-      where: { email: input.email },
+      where: identifier.includes('@') ? { email: identifier } : { phone: identifier },
       include: { garage: true },
     });
+    const key = user?.id ?? identifier;
+    await this.attempts.assertNotLockedOut('staff', key);
     const usable = user?.isActive && !user.garage.deletedAt;
     const ok = await this.passwords.verify(usable ? user.passwordHash : null, input.password);
     if (!user || !ok) {
-      await this.attempts.recordFailure('staff', input.email);
+      await this.attempts.recordFailure('staff', key);
       throw new AppException(
         HttpStatus.UNAUTHORIZED,
         ERROR_CODES.INVALID_CREDENTIALS,
-        'Wrong email or password',
+        'Wrong phone, email or password',
       );
     }
     // The password was right, so saying "locked" reveals nothing new (flow.md 2.2 step 3).
@@ -196,7 +201,7 @@ export class StaffAuthService {
     await db.user.update({ where: { id: user.id }, data: { lastLoginAt: now } });
     // Denormalized for the admin "inactive garages" list (database.md 4.2).
     await db.garage.update({ where: { id: user.garageId }, data: { lastLoginAt: now } });
-    await this.attempts.clear('staff', user.email);
+    await this.attempts.clear('staff', user.id);
 
     const { session, refreshToken } = await this.sessions.create('STAFF', user.id, meta);
     const accessToken = await this.sessions.signAccess({

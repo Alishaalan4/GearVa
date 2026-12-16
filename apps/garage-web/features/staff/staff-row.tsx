@@ -3,7 +3,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   type BranchItem,
+  type LinkChannel,
+  type LinkMessage,
   type StaffItem,
+  type StaffLinkResponse,
   type UpdateStaffInput,
   updateStaffSchema,
 } from '@gearva/contracts';
@@ -19,19 +22,25 @@ import { RoleAndBranchFields, branchIdValue } from './staff-fields';
 
 export const STAFF_LIST_KEY = ['staff', 'list'] as const;
 
+/** Their link by WhatsApp first: most staff have only a phone. */
+const CHANNELS: readonly LinkChannel[] = ['WHATSAPP', 'EMAIL'];
+
 type Action =
   | { kind: 'update'; body: UpdateStaffInput; done: string }
-  | { kind: 'invite' | 'password-reset'; done: string };
+  | { kind: 'invite' | 'password-reset'; sendBy: LinkChannel; done: string };
 
 /** One staff member: details, and the owner's actions on them (flow.md 1, 2.1). */
 export function StaffRow({
   member,
   branches,
   onNotice,
+  onLink,
 }: {
   member: StaffItem;
   branches: BranchItem[];
   onNotice: (notice: string | null) => void;
+  /** the message to send on WhatsApp, with the link in it (step 7.24) */
+  onLink: (message: LinkMessage) => void;
 }) {
   const t = useTranslations('staff');
   const tRoles = useTranslations('roles');
@@ -41,15 +50,22 @@ export function StaffRow({
   const [editing, setEditing] = useState(false);
 
   const action = useMutation({
-    mutationFn: (a: Action) =>
-      a.kind === 'update'
-        ? apiPatch<StaffItem>(`/v1/users/${member.id}`, a.body)
-        : apiPost<StaffItem>(`/v1/users/${member.id}/${a.kind}`),
+    mutationFn: async (a: Action): Promise<LinkMessage | null> => {
+      if (a.kind === 'update') {
+        await apiPatch<StaffItem>(`/v1/users/${member.id}`, a.body);
+        return null;
+      }
+      const sent = await apiPost<StaffLinkResponse>(`/v1/users/${member.id}/${a.kind}`, {
+        sendBy: a.sendBy,
+      });
+      return sent.whatsapp;
+    },
     onMutate: () => onNotice(null),
-    onSuccess: (_, { done }) => {
+    onSuccess: (message, { done }) => {
       void queryClient.invalidateQueries({ queryKey: STAFF_LIST_KEY });
       setEditing(false);
-      onNotice(done);
+      if (message) onLink(message);
+      else onNotice(done);
     },
   });
 
@@ -70,7 +86,7 @@ export function StaffRow({
             )}
           </div>
           <p className="text-sm text-muted" dir="ltr">
-            {member.email}
+            {[member.phone, member.email].filter(Boolean).join(' · ')}
           </p>
           <p className="text-sm text-muted">
             {branch ? `${branch.name} (${branch.code})` : t('allBranches')}
@@ -92,33 +108,26 @@ export function StaffRow({
             <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
               {t('edit')}
             </Button>
-            {member.isActive && !member.hasPassword && (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={action.isPending}
-                onClick={() =>
-                  action.mutate({ kind: 'invite', done: t('inviteSent', { email: member.email }) })
-                }
-              >
-                {t('resendInvite')}
-              </Button>
-            )}
-            {member.isActive && member.hasPassword && (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={action.isPending}
-                onClick={() =>
-                  action.mutate({
-                    kind: 'password-reset',
-                    done: t('resetSent', { email: member.email }),
-                  })
-                }
-              >
-                {t('sendReset')}
-              </Button>
-            )}
+            {member.isActive &&
+              CHANNELS.filter((c) => (c === 'EMAIL' ? member.email : member.phone)).map((c) => (
+                <Button
+                  key={c}
+                  type="button"
+                  variant="secondary"
+                  disabled={action.isPending}
+                  onClick={() =>
+                    action.mutate({
+                      kind: member.hasPassword ? 'password-reset' : 'invite',
+                      sendBy: c,
+                      done: t(member.hasPassword ? 'resetSent' : 'inviteSent', {
+                        email: member.email ?? '',
+                      }),
+                    })
+                  }
+                >
+                  {t(`${member.hasPassword ? 'reset' : 'invite'}By.${c}`)}
+                </Button>
+              ))}
             {member.isActive ? (
               <Button
                 type="button"
@@ -197,6 +206,8 @@ function EditStaffForm({
     resolver: zodResolver(updateStaffSchema),
     defaultValues: {
       name: member.name,
+      phone: member.phone ?? '',
+      email: member.email ?? '',
       role: member.role === 'OWNER' ? undefined : member.role,
       branchId: member.branchId,
     },
@@ -207,14 +218,32 @@ function EditStaffForm({
     <form
       className="space-y-4 border-t border-line pt-4"
       noValidate
-      onSubmit={form.handleSubmit(({ name, role, branchId }) =>
+      onSubmit={form.handleSubmit(({ name, phone, email, role, branchId }) =>
         // The branch is sent only when it changed, so an unchanged inactive branch is kept.
-        onSubmit(branchId === member.branchId ? { name, role } : { name, role, branchId }),
+        onSubmit({
+          name,
+          phone,
+          email,
+          role,
+          ...(branchId === member.branchId ? {} : { branchId }),
+        }),
       )}
     >
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t('name')} error={errors.name && t('invalid.name')}>
           <Input aria-invalid={!!errors.name} {...form.register('name')} />
+        </Field>
+        <Field label={t('phone')} error={errors.phone && t('invalid.phone')}>
+          <Input
+            type="tel"
+            inputMode="tel"
+            dir="ltr"
+            aria-invalid={!!errors.phone}
+            {...form.register('phone')}
+          />
+        </Field>
+        <Field label={t('email')} error={errors.email && t('invalid.email')}>
+          <Input type="email" dir="ltr" aria-invalid={!!errors.email} {...form.register('email')} />
         </Field>
         <RoleAndBranchFields
           branches={branches}

@@ -1,7 +1,8 @@
 'use client';
 
-import type { Paginated, StaffItem } from '@gearva/contracts';
+import type { LinkMessage, Paginated, StaffItem } from '@gearva/contracts';
 import { Alert, Button, Card } from '@gearva/ui';
+import { WhatsappLink } from '@gearva/ui/whatsapp-link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -22,6 +23,7 @@ export function StaffSettings() {
   const branches = useBranches();
   const [page, setPage] = useState(1);
   const [notice, setNotice] = useState<string | null>(null);
+  const [link, setLink] = useState<{ name: string; message: LinkMessage } | null>(null);
 
   const staff = useQuery({
     queryKey: [...STAFF_LIST_KEY, page],
@@ -42,13 +44,29 @@ export function StaffSettings() {
     <div className="space-y-6">
       <h1 className="text-2xl font-extrabold">{t('title')}</h1>
       {notice && <Alert tone="success">{notice}</Alert>}
+      {link && (
+        <WhatsappLink
+          key={link.message.text}
+          message={link.message}
+          texts={{
+            title: t('link.title', { name: link.name }),
+            hint: t('link.hint'),
+            open: t('link.open'),
+            copy: t('link.copy'),
+            copied: t('link.copied'),
+            close: tCommon('close'),
+          }}
+          onClose={() => setLink(null)}
+        />
+      )}
 
       <Card title={t('invite')}>
         <InviteStaffForm
           branches={activeBranches}
           defaultLocale={me.data.garage.defaultLocale}
           onInvited={(member) => {
-            setNotice(t('invited', { email: member.email }));
+            setNotice(member.whatsapp ? null : t('invited', { email: member.email ?? '' }));
+            setLink(member.whatsapp && { name: member.name, message: member.whatsapp });
             void staff.refetch();
           }}
         />
@@ -58,7 +76,19 @@ export function StaffSettings() {
       {staff.isPending && <p className="text-sm text-muted">{tCommon('loading')}</p>}
       <ul className="space-y-3">
         {staff.data?.items.map((member) => (
-          <StaffRow key={member.id} member={member} branches={allBranches} onNotice={setNotice} />
+          <StaffRow
+            key={member.id}
+            member={member}
+            branches={allBranches}
+            onNotice={(text) => {
+              setNotice(text);
+              setLink(null);
+            }}
+            onLink={(message) => {
+              setLink({ name: member.name, message });
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
         ))}
       </ul>
 

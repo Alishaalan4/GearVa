@@ -3,14 +3,16 @@ import {
   BRANCH_BOUND_ROLES,
   ERROR_CODES,
   type InviteStaffInput,
+  type LinkChannel,
   type Paginated,
   type PaginationQuery,
   type StaffItem,
+  type StaffLinkResponse,
   type UpdateStaffInput,
 } from '@gearva/contracts';
-import { type Notification, Prisma, type TenantTx, type User } from '@gearva/database';
+import { Prisma, type TenantTx, type User } from '@gearva/database';
 import { SessionService } from '../auth/session.service';
-import { UserAccessLinksService } from '../auth/user-access-links.service';
+import { type IssuedLink, UserAccessLinksService } from '../auth/user-access-links.service';
 import { TenantDb } from '../common/db/tenant-db';
 import { AppException } from '../common/errors/app-exception';
 import { paginated, toSkipTake } from '../common/pagination';
@@ -22,6 +24,7 @@ function toItem(u: User): StaffItem {
     id: u.id,
     name: u.name,
     email: u.email,
+    phone: u.phone,
     role: u.role,
     locale: u.locale === 'ar' ? 'ar' : 'en',
     branchId: u.branchId,
@@ -31,6 +34,24 @@ function toItem(u: User): StaffItem {
     lastLoginAt: iso(u.lastLoginAt),
     createdAt: u.createdAt.toISOString(),
   };
+}
+
+/** An email or a phone that another account (of any garage) signs in with. */
+function contactUsed(error: unknown): AppException | null {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+    return null;
+  }
+  return JSON.stringify(error.meta ?? {}).includes('phone')
+    ? new AppException(
+        HttpStatus.CONFLICT,
+        ERROR_CODES.PHONE_ALREADY_USED,
+        'This phone number is already used by another account',
+      )
+    : new AppException(
+        HttpStatus.CONFLICT,
+        ERROR_CODES.EMAIL_ALREADY_USED,
+        'This email is already used by another account',
+      );
 }
 
 function notFound(): AppException {
@@ -67,9 +88,10 @@ export class UsersService {
     return paginated(items.map(toItem), total, query);
   }
 
-  async invite(input: InviteStaffInput): Promise<StaffItem> {
+  /** Someone with an email, a phone, or both (step 7.24), and their first link. */
+  async invite(input: InviteStaffInput): Promise<StaffLinkResponse> {
     const garageId = this.db.garageId;
-    let created: { user: User; invite: Notification };
+    let created: { user: User; invite: IssuedLink };
     try {
       created = await this.db.run(async (tx) => {
         if (input.branchId) await assertBranch(tx, garageId, input.branchId);
@@ -78,35 +100,38 @@ export class UsersService {
           data: {
             garageId,
             name: input.name,
-            email: input.email,
+            email: input.email ?? null,
+            phone: input.phone ?? null,
             role: input.role,
             branchId: input.branchId,
             locale: input.locale,
           },
         });
-        const invite = await this.links.issue(tx, user, garage.name, 'invite');
+        const invite = await this.links.issue(tx, user, garage.name, 'invite', input.sendBy);
         return { user: await tx.user.findUniqueOrThrow({ where: { id: user.id } }), invite };
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new AppException(
-          HttpStatus.CONFLICT,
-          ERROR_CODES.EMAIL_ALREADY_USED,
-          'This email is already used by another account',
-        );
-      }
-      throw error;
+      throw contactUsed(error) ?? error;
     }
-    await this.links.dispatch(created.invite);
-    return toItem(created.user);
+    await this.links.dispatch(created.invite.notification);
+    return { ...toItem(created.user), whatsapp: created.invite.whatsapp };
   }
 
   async update(userId: string, input: UpdateStaffInput): Promise<StaffItem> {
     const garageId = this.db.garageId;
-    const user = await this.db.run(async (tx) => {
+    const change = this.db.run(async (tx) => {
       const current = await this.staffMember(tx, garageId, userId);
 
       // The rules apply to the result, not only to the fields that were sent.
+      const email = input.email === undefined ? current.email : input.email;
+      const phone = input.phone === undefined ? current.phone : input.phone;
+      if (!email && !phone) {
+        throw new AppException(
+          HttpStatus.BAD_REQUEST,
+          ERROR_CODES.STAFF_CONTACT_REQUIRED,
+          'A staff member needs a phone number or an email to sign in',
+        );
+      }
       const role = input.role ?? current.role;
       const branchId = input.branchId === undefined ? current.branchId : input.branchId;
       const isActive = input.isActive ?? current.isActive;
@@ -129,8 +154,11 @@ export class UsersService {
       }
       return tx.user.update({
         where: { id: current.id },
-        data: { name: input.name, role, branchId, isActive: input.isActive },
+        data: { name: input.name, email, phone, role, branchId, isActive: input.isActive },
       });
+    });
+    const user = await change.catch((error: unknown) => {
+      throw contactUsed(error) ?? error;
     });
     // A deactivated member is signed out everywhere at once.
     if (input.isActive === false) await this.sessions.revokeAll('STAFF', user.id);
@@ -138,18 +166,22 @@ export class UsersService {
   }
 
   /** A new invite link while the member has not set a password yet. */
-  async resendInvite(userId: string): Promise<StaffItem> {
-    return this.sendLink(userId, 'invite');
+  async resendInvite(userId: string, sendBy?: LinkChannel): Promise<StaffLinkResponse> {
+    return this.sendLink(userId, 'invite', sendBy);
   }
 
   /** A 24-hour reset link for a member who already has a password. */
-  async sendPasswordReset(userId: string): Promise<StaffItem> {
-    return this.sendLink(userId, 'reset');
+  async sendPasswordReset(userId: string, sendBy?: LinkChannel): Promise<StaffLinkResponse> {
+    return this.sendLink(userId, 'reset', sendBy);
   }
 
-  private async sendLink(userId: string, kind: 'invite' | 'reset'): Promise<StaffItem> {
+  private async sendLink(
+    userId: string,
+    kind: 'invite' | 'reset',
+    sendBy?: LinkChannel,
+  ): Promise<StaffLinkResponse> {
     const garageId = this.db.garageId;
-    const { user, notification } = await this.db.run(async (tx) => {
+    const { user, sent } = await this.db.run(async (tx) => {
       const current = await this.staffMember(tx, garageId, userId);
       if (kind === 'invite' && current.passwordHash) {
         throw new AppException(
@@ -166,14 +198,14 @@ export class UsersService {
         );
       }
       const garage = await tx.garage.findUniqueOrThrow({ where: { id: garageId } });
-      const sent = await this.links.issue(tx, current, garage.name, kind);
+      const issued = await this.links.issue(tx, current, garage.name, kind, sendBy);
       return {
         user: await tx.user.findUniqueOrThrow({ where: { id: current.id } }),
-        notification: sent,
+        sent: issued,
       };
     });
-    await this.links.dispatch(notification);
-    return toItem(user);
+    await this.links.dispatch(sent.notification);
+    return { ...toItem(user), whatsapp: sent.whatsapp };
   }
 
   /** A non-owner member of this garage, or 404 / 403. */

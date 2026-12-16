@@ -3,8 +3,8 @@ import type { DistanceUnit } from './distance';
 import { LOCALES, type Locale } from './garages';
 import { INVOICE_STATUSES, type InvoiceStatus, type PaymentMethod } from './invoices';
 import { paginationQuerySchema } from './pagination';
-import { normalizePhone } from './phone';
 import type { NextServiceStatus } from './reminders';
+import { acceptEmail, signInIdentifierSchema } from './sign-in';
 import { setPasswordSchema } from './staff';
 
 // Car owners and the owner app (V3, flow.md 2.4, docs/mobile-api.md).
@@ -21,32 +21,8 @@ const newPassword = ownerPasswordSchema;
 const anyPassword = z.string().min(1).max(200);
 const refreshToken = z.string().min(20).max(200);
 
-/**
- * The phone or the email a person signs in with (step 7.23): the email in lower case, or the
- * phone in E.164 ("03 123 456" and "+961 3 123456" are the same).
- */
-export const ownerIdentifierSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(254)
-  .transform((value, ctx) => {
-    const found = value.includes('@')
-      ? z.email().safeParse(value.toLowerCase()).data
-      : normalizePhone(value);
-    if (!found) {
-      ctx.addIssue({ code: 'custom', message: 'Enter a valid phone number or email' });
-      return z.NEVER;
-    }
-    return found;
-  });
-
-/** Apps from before step 7.23 send `email`; it is read as the identifier. */
-const acceptEmail = (body: unknown) => {
-  if (typeof body !== 'object' || body === null || 'identifier' in body) return body;
-  const { email: identifier, ...rest } = body as Record<string, unknown>;
-  return identifier === undefined ? body : { ...rest, identifier };
-};
+/** The phone or email of a car owner (step 7.23). */
+export const ownerIdentifierSchema = signInIdentifierSchema;
 
 /**
  * POST /mobile/v1/auth/set-password: the web page behind the emailed reset link

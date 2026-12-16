@@ -176,6 +176,24 @@ Free services sleep after 15 minutes without visitors. The API took **about 90 s
 
 ---
 
+## Backup and restore (step 7.20)
+
+The free Postgres expires 30 days after it was made. A backup holds every row of the database (not the files in R2, which stay there): personal data and password hashes, so keep it private and never commit it.
+
+**Make a backup** (Docker Desktop running, then `npm run db:up`):
+1. On Render, open **gearva-api, Environment** and copy the value of `PLATFORM_DATABASE_URL`.
+2. In the Gearva folder: `npm run backup -w @gearva/database`, paste the value (it stays hidden), Enter.
+3. **You should see** "Backup OK" with the number of garages, customers and invoices, and the file in `Desktop/Gearva-backups`. Keep the `.dump` and the `.json` together.
+
+It only reads the live database. The copy is restored into a temporary local database and every table is counted against the original, at the same moment; a copy that does not match is not kept. The code must be the version that is live.
+
+**Put a backup into a new database:**
+1. Make the new database on Render (same region and Postgres 17), then `bootstrap:render` (Part D, steps 1 to 3). Do **not** add its URLs to gearva-api yet: the API would fill the database first.
+2. `npm run restore -w @gearva/database -- "<the .dump file>"`, and paste the new `MIGRATION_DATABASE_URL`. It refuses a database that already has tables.
+3. Add the three new URLs to gearva-api (Part D, step 4). It starts with all the data; everyone keeps their password.
+
+---
+
 ## Handing over to the buyer (decided 2026-11-15: at the end of the project)
 
 The running setup is in the developer's accounts and serves as the test environment. At the end of the project it moves to the buyer's accounts:

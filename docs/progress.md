@@ -76,8 +76,9 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.16 Script to change an owner app login email | Done | 6a911fa |
 | 7 | 7.17 Branches: staff of a branch see only its customers | Done | 4def9d6 |
 | 7 | 7.18 Branches: a separate customer file per branch | Done | 0cf37e6 |
-| 7 | 7.18b Live check of the branches, Revenue page fixes | Written, awaiting push | |
-| 7 | 7.19 Customers show their branches; "No reminder" label | Written, awaiting push | |
+| 7 | 7.18b Live check of the branches, Revenue page fixes | Done | 2ea2a67 |
+| 7 | 7.19 Customers show their branches; "No reminder" label | Done | 2ea2a67 |
+| 7 | 7.20 Database backup and restore | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -2909,7 +2910,7 @@ At the user's request, 7.17 and 7.18 were checked on the live site in the user's
 
 **Verified:** lint, typecheck, format; the layout fix tried on the live page in a browser (no overflow).
 
-**Commit:** _(pending)_ "Step 7.19: customer branches for the owner, revenue fixes" (with 7.19)
+**Commit:** 2ea2a67 (with 7.19)
 
 ---
 
@@ -2934,6 +2935,29 @@ User decisions after the live check: a service at one branch keeps completing th
 
 **Verified:** all API tests (404) pass; lint, typecheck, format; the list, the customer page and Revenue opened in a browser on the test database (laptop and phone width, English and Arabic).
 
-**Commit:** _(pending)_ "Step 7.19: customer branches for the owner, revenue fixes"
+**Commit:** 2ea2a67 "Step 7.19: customer branches and branch filter for the owner, revenue fixes"
+
+---
+
+## 7.20 Database backup and restore (2026-12-16)
+
+**Summary**
+The live database is on Render's free plan and expires around 2026-12-21; the user does not upgrade for now. Two commands (docs/deploy.md "Backup and restore"):
+- `npm run backup`: asks for the live `PLATFORM_DATABASE_URL` without showing it, dumps the database and counts every table in one snapshot, restores the dump into a temporary local database and compares the counts and the schema. Only a copy that passes is kept, in `Desktop/Gearva-backups`. It stops if row security could hide rows from the role.
+- `npm run restore`: puts a backup into a new, empty database as `gearva_migrator` and marks the migrations as applied. Refuses a database with tables.
+- First live run (2026-12-16) stopped at its own check: Render's Postgres puts a setting of its own (`pg_attver`) on every column, which no other Postgres knows. The restore now leaves it out (`restore-filter.ts`, never touching rows), only the `public` schema is copied, and the whole file is read before anything is written.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/database/src/scripts/backup-db.ts`, `restore-db.ts`, `backup-tools.ts`, `restore-filter.ts`, `live-database.ts` (new), `package.json` | The commands |
+| `packages/database/src/scripts/owner-email.ts` | Uses the shared URL helper |
+| `packages/database/test/restore-filter.test.ts` (new) | 6 tests |
+
+**Doc changes:** deploy.md (new section), README (the commands).
+
+**Verified:** lint, typecheck, format. On the test database with `gearva_platform` limited as on Render (no BYPASSRLS): backup (33 tables, 17,895 rows, with extra schemas, extensions and triggers as a host may add; the same counts as the superuser sees); restore into a new database: data identical, schema, policies and grants identical, no pending migrations, the API signs in and adds a customer on it. Refused as it should: a second restore into it, a damaged file (nothing written), and a backup with a table the role cannot fully read. The live database: to be run again by the user.
+
+**Commit:** _(pending)_ "Step 7.20: database backup and restore"
 
 ---

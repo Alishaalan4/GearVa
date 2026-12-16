@@ -13,29 +13,18 @@
 // Runs with PLATFORM_DATABASE_URL: from .env locally, or set in the shell for the live
 // database (the value from gearva-api's Environment on Render; Render's internal host
 // "dpg-…-a" is turned into the external Frankfurt one, with SSL).
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { createPrismaClient } from '../client';
+import { loadEnv, toExternalUrl } from './live-database';
 
 const USAGE =
   'Usage: npm run owner:email -w @gearva/database -- <current email> <new email> [--yes]';
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 function databaseUrl(): string {
-  if (!process.env.PLATFORM_DATABASE_URL) {
-    const envFile = join(__dirname, '../../../../.env');
-    if (existsSync(envFile)) process.loadEnvFile(envFile);
-  }
+  loadEnv('PLATFORM_DATABASE_URL');
   const raw = process.env.PLATFORM_DATABASE_URL;
   if (!raw) throw new Error('PLATFORM_DATABASE_URL is not set');
-  const url = new URL(raw);
-  if (/^dpg-[a-z0-9]+-a$/.test(url.hostname)) {
-    url.hostname = `${url.hostname}.frankfurt-postgres.render.com`;
-  }
-  if (url.hostname.endsWith('.render.com') && !url.searchParams.has('sslmode')) {
-    url.searchParams.set('sslmode', 'require');
-  }
-  return url.toString();
+  return toExternalUrl(raw).toString();
 }
 
 async function main(): Promise<void> {

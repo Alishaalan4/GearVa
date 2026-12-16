@@ -150,6 +150,8 @@ test:tenancy          # the tenant-isolation suite, must always pass
 
 `npm run owner:email -w @gearva/database -- <current email> <new email>` shows what changing an owner app login email would do; add `--yes` to change it (step 7.16, flow.md 11.8). For the live database, set `PLATFORM_DATABASE_URL` in the shell to the value from gearva-api's Environment on Render first.
 
+`npm run backup -w @gearva/database` copies the live database to `Desktop/Gearva-backups` and checks the copy; `npm run restore -w @gearva/database -- <file.dump>` puts one into a new, empty database (step 7.20, docs/deploy.md "Backup and restore").
+
 `db:reset` (local only) empties the development database, applies every migration and seeds it. It is a script of its own, not `prisma migrate reset`, which needs rights the migrator role does not have and loses the app roles' schema grant. It needs the migrator to have CREATE on the database: new Docker volumes get it from `docker-init.sh`; an older volume needs it once (the script prints the command).
 
 ### Environment variables (`.env.example`)

@@ -30,6 +30,8 @@
     "test:prepare": "npm run build && node dist/scripts/prepare-test-db.js",
     "demo:cars": "npm run build && node dist/scripts/demo-cars.js",
     "owner:email": "npm run build && node dist/scripts/owner-email.js",
+    "backup": "npm run build && node dist/scripts/backup-db.js",
+    "restore": "npm run build && node dist/scripts/restore-db.js",
     "test:tenancy": "vitest run test/rls.test.ts"
   },
   "dependencies": {

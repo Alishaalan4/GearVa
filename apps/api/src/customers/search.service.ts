@@ -23,7 +23,8 @@ const MIN_NAME_CHARS = 2;
 interface Row {
   customer_id: string;
   customer_name: string;
-  phone: string;
+  phone: string | null;
+  email: string | null;
   vehicle_id: string | null;
   plate: string | null;
   make: string | null;
@@ -67,14 +68,27 @@ export class SearchService {
     const plateMatch = plate
       ? Prisma.sql`(v."id" IS NOT NULL AND v."plate_normalized" LIKE ${`${escapeLike(plate)}%`})`
       : Prisma.sql`FALSE`;
-    const phoneMatch = byPhone ? Prisma.sql`o."phone" LIKE ${`%${digits}`}` : Prisma.sql`FALSE`;
     const branchId = this.context.actor?.branchId ?? null;
     const name = branchId ? Prisma.sql`COALESCE(cb."name", gc."name")` : Prisma.sql`gc."name"`;
+    // A branch with its own file shows its own email, and the phone only if it has it.
+    const email = branchId
+      ? Prisma.sql`CASE WHEN cb."is_home" THEN gc."email" ELSE cb."email" END`
+      : Prisma.sql`gc."email"`;
+    const known = branchId
+      ? Prisma.sql`CASE WHEN cb."is_home" THEN gc."phone_known" ELSE cb."phone_known" END`
+      : Prisma.sql`gc."phone_known"`;
+    const phone = Prisma.sql`CASE WHEN (${known}) THEN o."phone" END`;
+    const phoneMatch = byPhone ? Prisma.sql`(${phone}) LIKE ${`%${digits}`}` : Prisma.sql`FALSE`;
+    const emailMatch = q.includes('@')
+      ? Prisma.sql`(${email}) ILIKE ${`%${escapeLike(q)}%`}`
+      : Prisma.sql`FALSE`;
     const nameMatch = byName
       ? Prisma.sql`${name} ILIKE ${`%${escapeLike(q)}%`}`
       : Prisma.sql`FALSE`;
     const filter =
-      q === '' ? Prisma.sql`TRUE` : Prisma.sql`(${plateMatch} OR ${phoneMatch} OR ${nameMatch})`;
+      q === ''
+        ? Prisma.sql`TRUE`
+        : Prisma.sql`(${plateMatch} OR ${phoneMatch} OR ${nameMatch} OR ${emailMatch})`;
     const customersOfBranch = branchId
       ? Prisma.sql`JOIN "customer_branches" cb
           ON cb."garage_id" = gc."garage_id" AND cb."garage_customer_id" = gc."id"
@@ -104,7 +118,8 @@ export class SearchService {
 
     const [rows, counted, statuses] = await this.db.run(async (tx) => {
       const found = await tx.$queryRaw<Row[]>`
-        SELECT gc."id" AS customer_id, ${name} AS customer_name, o."phone",
+        SELECT gc."id" AS customer_id, ${name} AS customer_name, ${phone} AS phone,
+               ${email} AS email,
                v."id" AS vehicle_id, v."plate", v."make", v."model", v."year",
                v."distance_unit"::text AS distance_unit, v."current_km",
                v."last_odometer_at", v."avg_daily_km"::text AS avg_daily_km
@@ -132,7 +147,7 @@ export class SearchService {
     });
 
     const items = rows.map((r): SearchResult => ({
-      customer: { id: r.customer_id, name: r.customer_name, phone: r.phone },
+      customer: { id: r.customer_id, name: r.customer_name, phone: r.phone, email: r.email },
       vehicle:
         r.vehicle_id === null
           ? null

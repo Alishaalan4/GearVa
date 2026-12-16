@@ -3,9 +3,11 @@ import {
   ERROR_CODES,
   type OwnerAccount,
   type OwnerAuthResponse,
+  type OwnerCreatePasswordInput,
   type OwnerLoginInput,
   type OwnerSetPasswordInput,
   type OwnerSetPasswordResponse,
+  type OwnerStartResponse,
 } from '@gearva/contracts';
 import type { Owner } from '@gearva/database';
 import type Redis from 'ioredis';
@@ -23,13 +25,29 @@ import { NotificationsService } from '../notifications/notifications.service';
 /** One reset email per address per minute, whatever the IP (forgot-password). */
 const RESET_EMAIL_GAP_SECONDS = 60;
 
-export function toOwnerAccount(owner: Owner & { email: string }): OwnerAccount {
+/**
+ * The first sign-in tells whether a phone or email is a customer, and opens an account with
+ * nothing but that (user decision 2026-12-15: no code). So one address may try only this
+ * often an hour, whatever it types; enough for many customers behind one mobile network.
+ */
+const FIRST_SIGN_IN_LIMIT = 100;
+const FIRST_SIGN_IN_WINDOW_SECONDS = 60 * 60;
+
+export function toOwnerAccount(owner: Owner): OwnerAccount {
   return {
     id: owner.id,
     name: owner.name,
     email: owner.email,
     locale: owner.locale === 'en' ? 'en' : 'ar',
   };
+}
+
+function ownerNotFound(): AppException {
+  return new AppException(
+    HttpStatus.NOT_FOUND,
+    ERROR_CODES.OWNER_NOT_FOUND,
+    'No garage has this phone number or email',
+  );
 }
 
 function invalidLink(): AppException {
@@ -62,7 +80,126 @@ export class OwnerAuthService {
   ) {}
 
   /**
-   * flow.md 2.4 step 2: the invite (or reset) link's page. Saves the password, makes the
+   * mobile-api.md 2.7: the phone or email a garage entered. Says whether to ask for the
+   * password or to create one; OWNER_NOT_FOUND when no garage knows it.
+   */
+  async start(identifier: string): Promise<OwnerStartResponse> {
+    await this.countFirstSignIn();
+    const owner = await this.findCustomer(identifier);
+    return { next: owner.passwordHash ? 'PASSWORD' : 'CREATE_PASSWORD' };
+  }
+
+  /**
+   * mobile-api.md 2.8: the first password, or a new one after a garage's reset. Signs the
+   * person in. Never replaces a password: the update itself checks that there is none.
+   */
+  async createPassword(
+    input: OwnerCreatePasswordInput,
+    meta: ClientMeta,
+  ): Promise<OwnerAuthResponse> {
+    await this.countFirstSignIn();
+    const owner = await this.findCustomer(input.identifier);
+    const now = new Date();
+    const { count } = await this.platformDb.client.owner.updateMany({
+      where: { id: owner.id, passwordHash: null },
+      data: {
+        passwordHash: await this.passwords.hash(input.password),
+        passwordSetAt: now,
+        lastLoginAt: now,
+        inviteTokenHash: null,
+        inviteExpiresAt: null,
+      },
+    });
+    if (count === 0) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        ERROR_CODES.PASSWORD_ALREADY_SET,
+        'This account already has a password: sign in with it',
+      );
+    }
+    const { session, refreshToken } = await this.sessions.create('OWNER', owner.id, meta);
+    return this.respond(owner, session, refreshToken);
+  }
+
+  /**
+   * flow.md 2.4: a garage takes the password away, so the customer creates a new one. Only
+   * when no other garage has this customer: the account shows every garage's records, and
+   * whoever creates the next password sees them. The update itself checks it.
+   */
+  async resetByGarage(ownerId: string, garageId: string): Promise<void> {
+    const db = this.platformDb.client;
+    const { count } = await db.owner.updateMany({
+      where: {
+        id: ownerId,
+        passwordHash: { not: null },
+        garageCustomers: {
+          none: { garageId: { not: garageId }, deletedAt: null, garage: { deletedAt: null } },
+        },
+      },
+      data: {
+        passwordHash: null,
+        passwordSetAt: null,
+        inviteTokenHash: null,
+        inviteExpiresAt: null,
+      },
+    });
+    if (count === 0) {
+      const owner = await db.owner.findUniqueOrThrow({ where: { id: ownerId } });
+      throw owner.passwordHash
+        ? new AppException(
+            HttpStatus.CONFLICT,
+            ERROR_CODES.PASSWORD_RESET_NOT_ALLOWED,
+            'This password cannot be reset here',
+          )
+        : new AppException(
+            HttpStatus.CONFLICT,
+            ERROR_CODES.OWNER_HAS_NO_PASSWORD,
+            'This customer has not created a password yet',
+          );
+    }
+    await this.signOutEverywhere(ownerId);
+  }
+
+  private findByIdentifier(identifier: string): Promise<Owner | null> {
+    return this.platformDb.client.owner.findUnique({
+      where: identifier.includes('@') ? { email: identifier } : { phone: identifier },
+    });
+  }
+
+  /** Someone a garage has as a customer now (or who already has an account). */
+  private async findCustomer(identifier: string): Promise<Owner> {
+    const owner = await this.findByIdentifier(identifier);
+    if (!owner) throw ownerNotFound();
+    if (owner.passwordHash) return owner;
+    const customers = await this.platformDb.client.garageCustomer.count({
+      where: { ownerId: owner.id, deletedAt: null, garage: { deletedAt: null } },
+    });
+    if (customers === 0) throw ownerNotFound();
+    return owner;
+  }
+
+  private async countFirstSignIn(): Promise<void> {
+    // Off in tests, like the per-minute limits (app.module.ts): the counter outlives a run.
+    if (this.env.NODE_ENV === 'test') return;
+    const key = `auth:owner-first:${this.context.ip ?? 'unknown'}`;
+    const count = await this.redis.incr(key);
+    if (count === 1) await this.redis.expire(key, FIRST_SIGN_IN_WINDOW_SECONDS);
+    if (count > FIRST_SIGN_IN_LIMIT) {
+      throw new AppException(
+        HttpStatus.TOO_MANY_REQUESTS,
+        ERROR_CODES.RATE_LIMITED,
+        'Too many tries. Try again in an hour.',
+      );
+    }
+  }
+
+  private async signOutEverywhere(ownerId: string): Promise<void> {
+    await this.sessions.revokeAll('OWNER', ownerId);
+    await this.platformDb.client.deviceToken.deleteMany({ where: { ownerId } });
+  }
+
+  /**
+   * flow.md 2.4 step 4: the emailed reset link's page. Saves the password, makes the
    * link unusable and ends every app session of this owner. No session is opened: the
    * owner signs in from the app.
    */
@@ -94,7 +231,7 @@ export class OwnerAuthService {
   }
 
   /**
-   * mobile-api.md 2.2. The same error for an unknown email, a wrong password and an
+   * mobile-api.md 2.2. The same error for an unknown phone or email, a wrong password and an
    * account whose password was never set, and the same time spent (PasswordService).
    */
   async login(input: OwnerLoginInput, meta: ClientMeta): Promise<OwnerAuthResponse> {
@@ -104,7 +241,7 @@ export class OwnerAuthService {
       data: { lastLoginAt: new Date() },
     });
     const { session, refreshToken } = await this.sessions.create('OWNER', owner.id, meta);
-    return this.respond({ ...updated, email: owner.email }, session, refreshToken);
+    return this.respond(updated, session, refreshToken);
   }
 
   /**
@@ -118,21 +255,23 @@ export class OwnerAuthService {
     this.setActor(owner.id);
   }
 
-  /** Email and password, with the per-email lockout; never tells which one was wrong. */
-  private async checkCredentials(input: OwnerLoginInput): Promise<Owner & { email: string }> {
-    await this.attempts.assertNotLockedOut('owner', input.email);
-    const owner = await this.platformDb.client.owner.findUnique({ where: { email: input.email } });
+  /** The password, with a lockout per person; never tells what was wrong. */
+  private async checkCredentials(input: OwnerLoginInput): Promise<Owner> {
+    const owner = await this.findByIdentifier(input.identifier);
+    // One counter for a person, whether they type the phone or the email.
+    const key = owner?.id ?? input.identifier;
+    await this.attempts.assertNotLockedOut('owner', key);
     const ok = await this.passwords.verify(owner?.passwordHash, input.password);
-    if (!owner?.email || !ok) {
-      await this.attempts.recordFailure('owner', input.email);
+    if (!owner || !ok) {
+      await this.attempts.recordFailure('owner', key);
       throw new AppException(
         HttpStatus.UNAUTHORIZED,
         ERROR_CODES.INVALID_CREDENTIALS,
-        'Wrong email or password',
+        'Wrong phone, email or password',
       );
     }
-    await this.attempts.clear('owner', input.email);
-    return { ...owner, email: owner.email };
+    await this.attempts.clear('owner', key);
+    return owner;
   }
 
   /**
@@ -147,11 +286,11 @@ export class OwnerAuthService {
       where: { id: rotated.session.subjectId },
     });
     // The account was deleted (or its password cleared) since the session started.
-    if (!owner?.email || !owner.passwordHash) {
+    if (!owner?.passwordHash) {
       await this.sessions.revokeAll('OWNER', rotated.session.subjectId);
       throw refreshRefused();
     }
-    return this.respond({ ...owner, email: owner.email }, rotated.session, rotated.refreshToken);
+    return this.respond(owner, rotated.session, rotated.refreshToken);
   }
 
   /** mobile-api.md 2.4: ends the session of this refresh token; always succeeds. */
@@ -161,22 +300,21 @@ export class OwnerAuthService {
   }
 
   /**
-   * mobile-api.md 2.5 and flow.md 2.4 step 4: the caller always gets 202. If the email is
-   * an owner app login, a 24-hour reset link to the same set-password page is emailed.
-   * The notification row needs a garage (database.md 4.6): the one whose invite set this
-   * login email, which is the latest successful invite, so that garage's log shows only
-   * the email it entered itself.
+   * mobile-api.md 2.5 and flow.md 2.4 step 4: the caller always gets 202. If the phone or
+   * email belongs to someone with a login email, a 24-hour reset link to the same set-password page is emailed.
+   * The notification row needs a garage (database.md 4.6): one that has this very email for
+   * the person, so a garage's log does not show an email it never had.
    */
-  async forgotPassword(email: string): Promise<void> {
+  async forgotPassword(identifier: string): Promise<void> {
     const fresh = await this.redis.set(
-      `auth:owner-reset:${email}`,
+      `auth:owner-reset:${identifier}`,
       '1',
       'EX',
       RESET_EMAIL_GAP_SECONDS,
       'NX',
     );
     if (fresh !== 'OK') return;
-    const owner = await this.platformDb.client.owner.findUnique({ where: { email } });
+    const owner = await this.findByIdentifier(identifier);
     if (owner?.email) await this.sendResetLink({ ...owner, email: owner.email });
   }
 
@@ -187,10 +325,15 @@ export class OwnerAuthService {
    */
   async sendResetLink(owner: Owner & { email: string }): Promise<boolean> {
     const db = this.platformDb.client;
+    const sameEmail = { equals: owner.email, mode: 'insensitive' as const };
     const customer =
       (await db.garageCustomer.findFirst({
-        where: { ownerId: owner.id, deletedAt: null, inviteSentAt: { not: null } },
-        orderBy: { inviteSentAt: 'desc' },
+        where: {
+          ownerId: owner.id,
+          deletedAt: null,
+          OR: [{ email: sameEmail }, { branches: { some: { email: sameEmail } } }],
+        },
+        orderBy: { createdAt: 'desc' },
       })) ??
       (await db.garageCustomer.findFirst({
         where: { ownerId: owner.id, deletedAt: null },
@@ -269,12 +412,11 @@ export class OwnerAuthService {
         inviteExpiresAt: null,
       },
     });
-    await this.sessions.revokeAll('OWNER', ownerId);
-    await db.deviceToken.deleteMany({ where: { ownerId } });
+    await this.signOutEverywhere(ownerId);
   }
 
   private async respond(
-    owner: Owner & { email: string },
+    owner: Owner,
     session: { id: string; expiresAt: Date },
     refreshToken: string,
   ): Promise<OwnerAuthResponse> {

@@ -308,8 +308,9 @@ export class RemindersService implements OnApplicationBootstrap {
   }
 
   /** flow.md 9.5: a wa.me link with the message written in the customer's language. */
-  whatsappUrl(due: Omit<DueReminder, 'round'>, garageName: string): string {
-    const phone = due.customer.owner.phone.replace(/\D/g, '');
+  whatsappUrl(due: Omit<DueReminder, 'round'>, garageName: string): string | null {
+    const phone = due.customer.owner.phone?.replace(/\D/g, '');
+    if (!phone) return null;
     return `https://wa.me/${phone}?text=${encodeURIComponent(this.whatsappText(due, garageName))}`;
   }
 

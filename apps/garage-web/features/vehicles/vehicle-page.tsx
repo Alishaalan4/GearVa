@@ -106,7 +106,7 @@ export function VehiclePage({ vehicleId }: { vehicleId: string }) {
                   {v.customer.name}
                 </Link>{' '}
                 <span className="text-muted" dir="ltr">
-                  {v.customer.phone}
+                  {v.customer.phone ?? v.customer.email}
                 </span>
               </Row>
               <Row label={t('estimated')}>{distance(v.estimatedKm, v.distanceUnit)}</Row>

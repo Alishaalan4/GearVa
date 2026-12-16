@@ -145,7 +145,7 @@ describe('Super admin tools (step 5.10)', () => {
       const bearer = { Authorization: `Bearer ${accessToken}` };
       await http().get('/mobile/v1/me').set(bearer).expect(200);
       const res = await su().post(`/admin/v1/users/owners/${owner.ownerId}/sign-out`).expect(200);
-      expect(res.body.sessions).toBe(1);
+      expect(res.body.sessions).toBe(2);
       await http().get('/mobile/v1/me').set(bearer).expect(401);
     });
 

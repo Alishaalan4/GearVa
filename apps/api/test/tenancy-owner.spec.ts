@@ -19,7 +19,9 @@ import { type TestStaffGarage, createGarageWithOwner, staffLogin } from './helpe
 /** Routes where the body or the session alone decides whose account is touched. */
 const NO_OWNER_DATA: Record<string, string> = {
   'POST /mobile/v1/auth/set-password': 'the one-time link token decides the owner',
-  'POST /mobile/v1/auth/login': 'email + password decide the owner',
+  'POST /mobile/v1/auth/start': 'the phone or email; answers only which screen comes next',
+  'POST /mobile/v1/auth/create-password': 'the phone or email of a customer without a password',
+  'POST /mobile/v1/auth/login': 'phone or email + password decide the owner',
   'POST /mobile/v1/auth/refresh': 'the refresh token decides the session',
   'POST /mobile/v1/auth/logout': 'revokes only the presented refresh token',
   'POST /mobile/v1/auth/forgot-password': 'always 202; emails only the account of that email',

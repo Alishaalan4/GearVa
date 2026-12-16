@@ -75,7 +75,7 @@ function AttentionRow({ item }: { item: ReminderAttentionItem }) {
   const distance = useDistance();
   const queryClient = useQueryClient();
   const [writing, setWriting] = useState(false);
-  const [text, setText] = useState(item.whatsapp.text);
+  const [text, setText] = useState(item.whatsapp?.text ?? '');
 
   // A round waiting for WhatsApp is counted, as "Mark as sent" (9.5); otherwise the
   // message is logged as a service reminder from the customer (9.7).
@@ -101,7 +101,7 @@ function AttentionRow({ item }: { item: ReminderAttentionItem }) {
       ? null
       : format.dateTime(calendarDate(item.dueDate), { dateStyle: 'medium' });
   const next = [km, date].filter(Boolean).join(' · ');
-  const url = `https://wa.me/${item.whatsapp.phone}?text=${encodeURIComponent(text.trim())}`;
+  const url = `https://wa.me/${item.whatsapp?.phone ?? ''}?text=${encodeURIComponent(text.trim())}`;
 
   return (
     <div className="rounded-xl border border-line px-4 py-3">
@@ -126,7 +126,8 @@ function AttentionRow({ item }: { item: ReminderAttentionItem }) {
             </Pill>
           )}
           <CarStatusPill status={item.status} />
-          {!writing && (
+          {/* no phone: the email is the only way (step 7.23) */}
+          {item.whatsapp && !writing && (
             <Button type="button" onClick={() => setWriting(true)}>
               {t('write')}
             </Button>

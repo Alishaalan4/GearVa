@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DISTANCE_UNITS, type DistanceUnit } from './distance';
 import { paginationQuerySchema } from './pagination';
-import { phoneSchema } from './phone';
+import { optionalPhoneSchema, phoneSchema } from './phone';
 import { normalizePlate } from './text-normalize';
 
 // Customers, vehicles and search (flow.md 3). Shared by the API and garage-web.
@@ -31,23 +31,35 @@ const optionalEmail = z
   .nullable()
   .optional();
 
-/** flow.md 3.1: name and phone. The phone is stored in E.164 on the global owner. */
-export const createCustomerSchema = z.object({
-  name: z.string().trim().min(2).max(120),
-  phone: phoneSchema,
-  notes: optionalNotes,
-  email: optionalEmail,
-  /**
-   * Step 7.17: the branch the customer is added to. Only for staff of all branches (the
-   * default is the main branch); staff of one branch always add to their own.
-   */
-  branchId: z.uuid().optional(),
-});
+/**
+ * flow.md 3.1: a name, and a phone or an email (at least one, step 7.23). Both are how the
+ * person signs in to the owner app. The phone is stored in E.164 on the global owner.
+ */
+export const createCustomerSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    phone: optionalPhoneSchema,
+    notes: optionalNotes,
+    email: optionalEmail,
+    /**
+     * Step 7.17: the branch the customer is added to. Only for staff of all branches (the
+     * default is the main branch); staff of one branch always add to their own.
+     */
+    branchId: z.uuid().optional(),
+  })
+  .refine((v) => v.phone || v.email, {
+    path: ['phone'],
+    message: 'Enter a phone number or an email',
+  });
 export type CreateCustomerInput = z.infer<typeof createCustomerSchema>;
 
-/** The garage's own data about the customer. The phone (the owner's identity) is fixed. */
+/**
+ * The garage's own data about the customer. A phone can be added to someone who has none;
+ * once there, it is the person's identity and fixed.
+ */
 export const updateCustomerSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
+  phone: phoneSchema.optional(),
   notes: optionalNotes,
   email: optionalEmail,
   remindersOptOut: z.boolean().optional(),
@@ -59,15 +71,14 @@ export interface CustomerSummary {
   id: string;
   /** the garage's own name for the customer */
   name: string;
-  /** E.164 */
-  phone: string;
+  /** E.164; null when this garage only has their email (step 7.23) */
+  phone: string | null;
+  /** the garage's own contact email */
+  email: string | null;
 }
 
-/**
- * The customer and the owner app (flow.md 2.4): `ACTIVE` once the person set a password
- * (from any garage's invite), `INVITED` after this garage sent an invite, else `NONE`.
- */
-export const OWNER_APP_STATUSES = ['NONE', 'INVITED', 'ACTIVE'] as const;
+/** Whether the person uses the owner app: `ACTIVE` once they created a password (flow.md 2.4). */
+export const OWNER_APP_STATUSES = ['NONE', 'ACTIVE'] as const;
 export type OwnerAppStatus = (typeof OWNER_APP_STATUSES)[number];
 
 /**
@@ -79,14 +90,13 @@ export type CustomerBranches = { id: string; code: string; name: string }[];
 export interface CustomerDetail extends CustomerSummary {
   branches: CustomerBranches;
   notes: string | null;
-  email: string | null;
   remindersOptOut: boolean;
   marketingOptOut: boolean;
   createdAt: string;
   vehicles: VehicleItem[];
   appStatus: OwnerAppStatus;
-  /** when this garage last sent the app invite */
-  inviteSentAt: string | null;
+  /** when they created the app password they use now; null without one */
+  appSince: string | null;
 }
 
 /**

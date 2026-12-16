@@ -11,6 +11,7 @@ The contract between the API and the owner app (V3, Flutter). The API is built t
 | 1.4 | 2026-11-16 | **Live:** offers (7). 7.1: at most 50, newest first; only offers that are on, started and not ended, of garages that are not locked. 7.2 and 7.3: an offer the owner cannot see (offers turned off for that garage, ended, locked garage) is `NOT_FOUND` |
 | 1.5 | 2026-11-23 | **Live (step 7.7):** 2.6, deleting the account on the website without the app (Google Play). The app does not call it. Support page for the store listings: `https://gearva.online/support`; account deletion page: `https://gearva.online/delete-account` |
 | 1.6 | 2026-11-30 | 5.2: the payment methods are listed: `CASH` and `CARD` (Visa card). **`WHISH` no longer exists**: it was renamed `CARD` on 2026-11-21, existing payments included. Terms page for the store listings: `https://gearva.online/terms`. Nothing else changed for the app |
+| 1.7 | 2026-12-16 | **Sign-in by phone number or email, and no more invites.** New: 2.7 `start` and 2.8 `create-password`, for the first time. 2.2 login, 2.5 forgot password and 2.6 take `identifier` (a phone or an email) instead of `email`; **`email` still works**, so the current build keeps running. Passwords: 8 characters or more with a letter and a number (it was 10). `owner.email` (2.2, 2.3) and `email`, `phone` (3.1) can be **`null`**, not both. New codes: `OWNER_NOT_FOUND`, `PASSWORD_ALREADY_SET` |
 
 Status of each group: **Planned**, being built, or **Live** on the test server. The changelog says when each goes live. **Live:** every group (2 to 7).
 
@@ -35,7 +36,7 @@ Status of each group: **Planned**, being built, or **Live** on the test server. 
 Every error has the same body, whatever the HTTP status:
 
 ```json
-{ "code": "INVALID_CREDENTIALS", "message": "Wrong email or password", "details": {} }
+{ "code": "INVALID_CREDENTIALS", "message": "Wrong phone, email or password", "details": {} }
 ```
 
 The app decides by `code`, never by `message` (the message is for logs and may change). Codes used by the owner app:
@@ -44,10 +45,12 @@ The app decides by `code`, never by `message` (the message is for logs and may c
 |---|---|---|---|
 | 400 | `VALIDATION_FAILED` | A field is missing or invalid; `details.issues` lists them | Show the field errors |
 | 401 | `UNAUTHORIZED` | No token, or the access token expired | Refresh once (2.3), then retry; if refresh fails, go to login |
-| 401 | `INVALID_CREDENTIALS` | Wrong email or password | "Wrong email or password" |
+| 401 | `INVALID_CREDENTIALS` | Wrong phone, email or password | "Wrong phone, email or password" |
 | 401 | `INVALID_LINK` | Refresh token unknown, used or expired | Go to login |
 | 403 | `FORBIDDEN` | Not allowed | Generic message |
 | 404 | `NOT_FOUND` | Unknown id, or one that is not the owner's | "Not found"; go back |
+| 404 | `OWNER_NOT_FOUND` | No garage has this phone number or email (2.7, 2.8) | "We could not find you. Ask your garage which phone number or email they have for you." |
+| 409 | `PASSWORD_ALREADY_SET` | The account already has a password (2.8) | Go to the password screen |
 | 409 | `INVOICE_PDF_NOT_READY` | The PDF is being made | Wait 3 s and retry, up to 5 times |
 | 429 | `RATE_LIMITED` | Too many requests | "Please wait a moment" |
 | 500 | `INTERNAL_ERROR` | Server problem | "Something went wrong, try again" |
@@ -59,7 +62,7 @@ The app decides by `code`, never by `message` (the message is for logs and may c
 - Tokens live only in secure storage (Keychain on iOS, Keystore through `flutter_secure_storage` on Android), never in logs, analytics or crash reports.
 
 ### 1.3 One person, several garages
-An owner is one person, identified by phone number, who may be a customer of several garages that use Gearva. **One login shows everything from every garage**, and every car, visit, invoice, notification and offer says which garage it belongs to (`garage: { id, name }`). Each garage sees only its own data; the app is the only place where they come together.
+An owner is one person, identified by phone number or email, who may be a customer of several garages that use Gearva. **One login shows everything from every garage**, and every car, visit, invoice, notification and offer says which garage it belongs to (`garage: { id, name }`). Each garage sees only its own data; the app is the only place where they come together.
 
 ### 1.4 The test server sleeps
 The test server runs on a free plan. After 15 minutes without requests it sleeps, and the next request can take up to 2 minutes or get 502/503 while it wakes. The app should:
@@ -73,19 +76,30 @@ Production will not sleep, but keep this behaviour: it also covers short outages
 ## 2. Login and account (`/mobile/v1/auth`)
 
 ### 2.1 How an owner gets an account
-1. The garage adds the customer (phone, name) and their **email** in the garage app, then taps **Invite to the app**.
-2. Gearva emails the owner a link to **set a password** on a web page (`https://gearva.online/en/owner/set-password?token=…`, or `/ar/…` for an Arabic-speaking owner), valid 7 days. Staff never see or type the password.
-3. The page tells them to download the app; they log in with that email and password.
-4. If a second garage invites the same person later, no new account is made: their cars from the new garage simply appear in the app (the garage sees "Uses the app").
+1. The garage adds the customer with a **phone number, an email, or both**. Nothing is sent: there is no invite.
+2. The owner downloads the app and types that phone number or email (2.7).
+3. **The first time**, they create a password (2.8) and are signed in. **After that**, they sign in with the phone or email and the password (2.2).
+4. If another garage adds the same person, no new account is made: their cars from that garage simply appear.
 
-Password rule: at least 10 characters (the same check runs in the app and on the server).
+```
+[ Phone or email ] -> 2.7 start
+      next = CREATE_PASSWORD -> [ Create your password ] -> 2.8 create-password -> [ You are all set ] -> My cars
+      next = PASSWORD        -> [ Password ]             -> 2.2 login           -> My cars
+      OWNER_NOT_FOUND        -> "We could not find you. Ask your garage which phone number or email they have for you."
+```
 
-**Live on the test server (step 6.1, 2026-11-16):** the invite, its email and the set-password page. The page posts to `POST /mobile/v1/auth/set-password`; the app itself does not call it. The privacy policy for the store listings is at `https://gearva.online/privacy`.
+**Phone numbers** may be typed in any format: `03 123 456`, `+961 3 123 456`. Without a country code they are read as Lebanese. With both a phone and an email, either opens the same account.
+
+**Password rule:** at least **8 characters, with a letter and a number** (any script). The app shows it while typing; the server checks it too. Older passwords keep working.
+
+**A forgotten password:** with an email, 2.5. Without one, the garage resets it from their side; the owner is then signed out everywhere, and `start` answers `CREATE_PASSWORD` again.
+
+The web page `https://gearva.online/en/owner/set-password` (or `/ar/…`) is only for the link in the reset email (2.5); the app does not call its endpoint. The privacy policy for the store listings is at `https://gearva.online/privacy`.
 
 ### 2.2 `POST /mobile/v1/auth/login`
 ```json
-// request
-{ "email": "sara@example.com", "password": "correct horse battery" }
+// request: identifier is a phone number or an email
+{ "identifier": "03 123 456", "password": "my red kia 7" }
 // 200
 {
   "accessToken": "eyJhbGciOi…",
@@ -95,7 +109,9 @@ Password rule: at least 10 characters (the same check runs in the app and on the
   "owner": { "id": "0193…", "name": "Sara Haddad", "email": "sara@example.com", "locale": "ar" }
 }
 ```
-Errors: `INVALID_CREDENTIALS` (also for an email that has no account, or an account whose password was never set: the answer never reveals which), `RATE_LIMITED` (10 tries per minute per IP, or 10 wrong passwords for one email: then that email waits 15 minutes).
+`owner.email` is `null` for someone who has only a phone.
+
+Errors: `INVALID_CREDENTIALS` (also when there is no account or no password yet: the answer never reveals which), `VALIDATION_FAILED` (not a phone number or email), `RATE_LIMITED` (10 tries per minute per IP, or 10 wrong passwords for one person: then they wait 15 minutes).
 
 The access token lasts **15 minutes**, the refresh token **30 days**.
 
@@ -115,15 +131,35 @@ Each refresh token works **once**: always store the new one. Using an old one ag
 
 ### 2.5 `POST /mobile/v1/auth/forgot-password`
 ```json
-{ "email": "sara@example.com" }
+{ "identifier": "sara@example.com" }
 ```
-Always **202**, whether or not the email has an account (so nobody can test which emails are customers). If it has one, Gearva emails a reset link to the same set-password web page, valid 24 hours (at most one email per address per minute; a newer link replaces the older one). Limit: 5 requests per minute per IP.
+Always **202**. If that phone number or email belongs to someone with an email, Gearva emails them a link to the set-password web page, valid 24 hours (at most one email per minute; a newer link replaces the older one). Someone with only a phone gets nothing, so the app should say: "If your garage has your email, we sent you a link. If not, ask your garage to reset your password." Limit: 5 requests per minute per IP.
 
 ### 2.6 `POST /mobile/v1/auth/delete-account` (website only)
 ```json
-{ "email": "sara@example.com", "password": "correct horse battery" }
+{ "identifier": "sara@example.com", "password": "my red kia 7" }
 ```
 **204.** For the page `https://gearva.online/delete-account` (`/ar/delete-account` in Arabic), so a person can delete their account without the app: Google Play asks for this link in the Data safety form. **The app does not call it**; in the app, use 3.5. Same result as 3.5. Errors and limits as the login (2.2): `INVALID_CREDENTIALS`, `RATE_LIMITED`.
+
+### 2.7 `POST /mobile/v1/auth/start`
+The first screen: the owner types a phone number or email.
+```json
+// request
+{ "identifier": "03 123 456" }
+// 200
+{ "next": "CREATE_PASSWORD" }
+```
+`next` is `CREATE_PASSWORD` the first time (or after the garage reset the password), else `PASSWORD`. Keep what was typed and send the same `identifier` in the next call.
+
+Errors: `OWNER_NOT_FOUND` (no garage has it), `VALIDATION_FAILED` (not a phone number or email), `RATE_LIMITED` (10 per minute; 2.7 and 2.8 together 100 per hour, per IP).
+
+### 2.8 `POST /mobile/v1/auth/create-password`
+```json
+// request
+{ "identifier": "03 123 456", "password": "my red kia 7" }
+// 200: the same shape as login (2.2); the owner is signed in
+```
+Ask for the password twice in the app and send it once. Errors: `PASSWORD_ALREADY_SET` (go to the password screen), `OWNER_NOT_FOUND`, `VALIDATION_FAILED` (the password rule), `RATE_LIMITED` (as 2.7).
 
 ---
 
@@ -151,7 +187,7 @@ Always **202**, whether or not the email has an account (so nobody can test whic
   ]
 }
 ```
-`garages` lists every garage where the owner is a customer.
+`garages` lists every garage where the owner is a customer. `phone` or `email` is `null` when the person has only the other.
 
 ### 3.2 `PATCH /mobile/v1/me`
 ```json
@@ -169,13 +205,13 @@ Always **202**, whether or not the email has an account (so nobody can test whic
 ```json
 { "currentPassword": "…", "newPassword": "…" }
 ```
-204. Other sessions are ended; this one stays. Errors: `INVALID_CREDENTIALS` (current password wrong), `VALIDATION_FAILED`.
+204. Other sessions are ended; this one stays. Errors: `INVALID_CREDENTIALS` (current password wrong), `VALIDATION_FAILED` (the password rule, 2.1).
 
 ### 3.5 `DELETE /mobile/v1/me` (delete account)
 ```json
 { "password": "…" }
 ```
-204. Required by Apple and Google. Deletes the **app account**: the login email, the password, every session and push token. The garages keep their own records of visits and invoices (they are the garages' business records), and can invite the person again later. The app then returns to the welcome screen.
+204. Required by Apple and Google. Deletes the **app account**: the login email, the password, every session and push token. The garages keep their own records of visits and invoices (they are the garages' business records), and the person can start again with the phone number or email the garage has (2.7). The app then returns to the welcome screen.
 
 ### 3.6 `GET /mobile/v1/garages/{garageId}/logo`
 The garage's logo as an image (`image/png`, `image/jpeg` or `image/webp`), 404 if it has none. Send the Bearer token; cache it.
@@ -399,4 +435,4 @@ The offer image (Bearer token, cacheable), 404 if none.
 - No booking or chat with the garage (later, if wanted).
 - No payments in the app: owners pay at the garage (cash or Visa card).
 - Owners cannot add or edit cars or services; the garage records them.
-- No sign-up: an account exists only after a garage invites the owner (2.1).
+- No sign-up for everyone: only a phone number or email that a garage has can open an account (2.1).

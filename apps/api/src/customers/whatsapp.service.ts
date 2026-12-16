@@ -8,7 +8,7 @@ import {
   type WhatsappSentResponse,
   type WhatsappTemplate,
 } from '@gearva/contracts';
-import type { NotificationType, TenantTx } from '@gearva/database';
+import type { NotificationType, Owner, TenantTx } from '@gearva/database';
 import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { AppException } from '../common/errors/app-exception';
@@ -35,6 +35,16 @@ const VISIT_ONLY: readonly WhatsappTemplate[] = ['CAR_READY', 'INVOICE_READY'];
 
 function visitNotFound(): AppException {
   return new AppException(HttpStatus.NOT_FOUND, ERROR_CODES.NOT_FOUND, 'Visit not found');
+}
+
+/** WhatsApp needs a number; a customer may have only an email (step 7.23). */
+function phoneOf(customer: { owner: Pick<Owner, 'phone'> }): string {
+  if (customer.owner.phone) return customer.owner.phone;
+  throw new AppException(
+    HttpStatus.CONFLICT,
+    ERROR_CODES.CUSTOMER_PHONE_REQUIRED,
+    'Add the customer’s phone number first',
+  );
 }
 
 function templateNotAvailable(): AppException {
@@ -65,7 +75,7 @@ export class WhatsappService {
     );
     const locale = localeOf(customer.owner);
     return {
-      phone: customer.owner.phone.replace(/\D/g, ''),
+      phone: phoneOf(customer).replace(/\D/g, ''),
       locale,
       messages: available.map((template) => ({
         template,
@@ -90,7 +100,7 @@ export class WhatsappService {
           type: log.type,
           template: log.template,
           locale: localeOf(customer.owner),
-          recipient: customer.owner.phone,
+          recipient: phoneOf(customer),
           payload: { template: input.template },
           status: 'SENT',
           sentAt: new Date(),

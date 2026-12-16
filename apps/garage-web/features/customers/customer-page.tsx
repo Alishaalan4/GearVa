@@ -55,9 +55,11 @@ export function CustomerPage({ customerId, existing }: { customerId: string; exi
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <h1 className="text-2xl font-extrabold">{c.name}</h1>
-              <p className="text-muted" dir="ltr">
-                {c.phone}
-              </p>
+              {c.phone && (
+                <p className="text-muted" dir="ltr">
+                  {c.phone}
+                </p>
+              )}
               {c.email && (
                 <p className="text-sm text-muted" dir="ltr">
                   {c.email}
@@ -80,7 +82,7 @@ export function CustomerPage({ customerId, existing }: { customerId: string; exi
       </Card>
 
       <OwnerAppCard customer={c} />
-      <WhatsappMessage customerId={c.id} />
+      <WhatsappMessage customerId={c.id} hasPhone={c.phone !== null} />
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -116,70 +118,79 @@ export function CustomerPage({ customerId, existing }: { customerId: string; exi
   );
 }
 
-/** Who may send the app invite (flow.md 2.4); the API checks too. */
-const INVITE_ROLES: readonly StaffRole[] = ['OWNER', 'MANAGER', 'RECEPTIONIST'];
+/** Who may reset a customer's app password (flow.md 2.4); the API checks too. */
+const RESET_ROLES: readonly StaffRole[] = ['OWNER', 'MANAGER'];
 
 /**
- * flow.md 2.4 step 1: "Invite to the app". The customer gets an email with a link to set
- * the password of their Gearva owner app; it needs the customer's email.
+ * flow.md 2.4 (step 7.23): whether the customer uses the app, how they get in (no invite:
+ * their phone or email is enough the first time), and the password reset.
  */
 function OwnerAppCard({ customer }: { customer: CustomerDetail }) {
   const t = useTranslations('customers.app');
+  const tCommon = useTranslations('common');
   const format = useFormatter();
   const staff = useStaff();
   const queryClient = useQueryClient();
-  const invite = useMutation({
-    mutationFn: () => apiPost<CustomerDetail>(`/v1/customers/${customer.id}/app-invite`),
+  const [confirming, setConfirming] = useState(false);
+  const reset = useMutation({
+    mutationFn: () => apiPost<CustomerDetail>(`/v1/customers/${customer.id}/app-password-reset`),
     onSuccess: (updated) => queryClient.setQueryData(['customer', customer.id], updated),
+    onSettled: () => setConfirming(false),
   });
-  const canInvite = !!staff.data && INVITE_ROLES.includes(staff.data.role);
-  const status = customer.appStatus;
+  const canReset = !!staff.data && RESET_ROLES.includes(staff.data.role);
+  const active = customer.appStatus === 'ACTIVE';
 
   return (
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-semibold">{t('title')}</h2>
-            <Pill tone={status === 'ACTIVE' ? 'ok' : status === 'INVITED' ? 'brand' : 'soft'}>
-              {t(`status.${status}`)}
-            </Pill>
+            <Pill tone={active ? 'ok' : 'soft'}>{t(`status.${customer.appStatus}`)}</Pill>
           </div>
           <p className="text-sm text-muted">
-            {status === 'ACTIVE'
-              ? t('activeText')
-              : status === 'INVITED' && customer.inviteSentAt
-                ? t('invitedText', {
-                    date: format.dateTime(new Date(customer.inviteSentAt), {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    }),
+            {!active
+              ? t(
+                  customer.phone && customer.email
+                    ? 'howBoth'
+                    : customer.phone
+                      ? 'howPhone'
+                      : 'howEmail',
+                )
+              : customer.appSince
+                ? t('activeSince', {
+                    date: format.dateTime(new Date(customer.appSince), { dateStyle: 'medium' }),
                   })
-                : t('noneText')}
+                : t('activeText')}
           </p>
-          {status !== 'ACTIVE' && !customer.email && (
-            <p className="text-sm text-muted">{t('needsEmail')}</p>
-          )}
         </div>
-        {canInvite && status !== 'ACTIVE' && (
-          <Button
-            type="button"
-            variant={status === 'INVITED' ? 'secondary' : 'primary'}
-            disabled={!customer.email || invite.isPending}
-            onClick={() => invite.mutate()}
-          >
-            {status === 'INVITED' ? t('sendAgain') : t('invite')}
+        {canReset && active && !confirming && (
+          <Button type="button" variant="secondary" onClick={() => setConfirming(true)}>
+            {t('reset')}
           </Button>
         )}
       </div>
-      {invite.isSuccess && (
-        <div className="mt-3">
-          <Alert tone="success">{t('sent', { email: customer.email ?? '' })}</Alert>
+      {confirming && (
+        <div className="mt-3 space-y-3 border-t border-line pt-3">
+          <p className="text-sm">{t('resetConfirm')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" disabled={reset.isPending} onClick={() => reset.mutate()}>
+              {t('reset')}
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => setConfirming(false)}>
+              {tCommon('cancel')}
+            </Button>
+          </div>
         </div>
       )}
-      {invite.error && (
+      {reset.isSuccess && !active && (
         <div className="mt-3">
-          <ApiErrorAlert error={invite.error} />
+          <Alert tone="success">{t('resetDone')}</Alert>
+        </div>
+      )}
+      {reset.error && (
+        <div className="mt-3">
+          <ApiErrorAlert error={reset.error} />
         </div>
       )}
     </Card>
@@ -222,9 +233,25 @@ function EditCustomer({ customer, onDone }: { customer: CustomerDetail; onDone: 
       <Field label={t('name')} error={errors.name && t('invalid.name')}>
         <Input aria-invalid={!!errors.name} {...form.register('name')} />
       </Field>
-      <Field label={t('phone')} hint={t('phoneFixed')}>
-        <Input value={customer.phone} dir="ltr" disabled readOnly />
-      </Field>
+      {customer.phone ? (
+        <Field label={t('phone')} hint={t('phoneFixed')}>
+          <Input value={customer.phone} dir="ltr" disabled readOnly />
+        </Field>
+      ) : (
+        <Field
+          label={t('phone')}
+          hint={t('phoneAddHint')}
+          error={errors.phone && t('invalid.phone')}
+        >
+          <Input
+            type="tel"
+            inputMode="tel"
+            dir="ltr"
+            aria-invalid={!!errors.phone}
+            {...form.register('phone', { setValueAs: (v) => v || undefined })}
+          />
+        </Field>
+      )}
       <Field label={t('email')} hint={t('emailHint')} error={errors.email && t('invalid.email')}>
         <Input
           type="email"

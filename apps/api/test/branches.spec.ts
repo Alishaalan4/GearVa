@@ -206,7 +206,7 @@ describe('Branches: each branch sees its own customers (flow.md 1.1)', () => {
     const m = as(secondManager);
     await m.get(`/v1/customers/${mainOnly.customerId}`).expect(404);
     await m.patch(`/v1/customers/${mainOnly.customerId}`, { name: 'Taken' }).expect(404);
-    await m.post(`/v1/customers/${mainOnly.customerId}/app-invite`).expect(404);
+    await m.post(`/v1/customers/${mainOnly.customerId}/app-password-reset`).expect(404);
     await m.get(`/v1/customers/${mainOnly.customerId}/whatsapp`).expect(404);
     await m
       .post(`/v1/customers/${mainOnly.customerId}/whatsapp-sent`, { template: 'FREE' })

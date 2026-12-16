@@ -225,7 +225,7 @@ describe('Users page (step 5.9, super admins only)', () => {
           email: owner.email,
           account: 'ACTIVE',
           garages: [{ id: g.garageId, name: expect.any(String) }],
-          lastLoginAt: null,
+          lastLoginAt: expect.any(String),
         },
       ]);
       const byPhone = await su()
@@ -261,7 +261,7 @@ describe('Users page (step 5.9, super admins only)', () => {
       expect(none.body.code).toBe('NO_LOGIN_EMAIL');
     });
 
-    it('a customer never invited has no login: no link, no password', async () => {
+    it('a customer who never signed in, with only a phone: no link, but a typed password works', async () => {
       const res = await http()
         .post('/v1/customers')
         .set('Cookie', staff)
@@ -272,11 +272,14 @@ describe('Users page (step 5.9, super admins only)', () => {
       });
       const list = await su().get('/admin/v1/users/owners?account=NONE&pageSize=50').expect(200);
       expect(list.body.items.every((o: { account: string }) => o.account === 'NONE')).toBe(true);
+      await su().post(`/admin/v1/users/owners/${customer.ownerId}/link`).expect(409);
       await su()
-        .post(`/admin/v1/users/owners/${customer.ownerId}/password`, {
-          password: 'typed by admin 3',
-        })
-        .expect(409);
+        .post(`/admin/v1/users/owners/${customer.ownerId}/password`, { password: 'no number' })
+        .expect(400);
+      await su()
+        .post(`/admin/v1/users/owners/${customer.ownerId}/password`, { password: 'by admin 3' })
+        .expect(204);
+      await ownerLogin(app, res.body.phone, 'by admin 3');
     });
   });
 });

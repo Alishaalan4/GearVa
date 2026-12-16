@@ -314,7 +314,7 @@ Each phase ends with a working, tested slice. Do not start the next phase until 
 ### Phase 6: Owner mobile app
 The app is **Flutter**, built by an outside developer in its own repository (`gearva-mobile`); this repository builds the API it uses, `/mobile/v1`, specified in `docs/mobile-api.md` (decision 2026-11-15). The developer starts from `docs/mobile-brief.md` and the contract, against their examples, while the API is built step by step:
 - **6.0** The contract (`docs/mobile-api.md`) and the brief for the developer; docs changed for Flutter and the owner login decisions.
-- **6.1** Owner accounts: login columns on `owners` (`owner_otps` dropped), "Invite to the app" in the garage app (needs the customer's email), the set-password page for owners on `gearva.online`, and the privacy policy page (`/privacy`, needed by the app stores).
+- **6.1** Owner accounts: login columns on `owners` (`owner_otps` dropped), "Invite to the app" in the garage app (removed in step 7.23: owners create their password in the app), the set-password page for owners on `gearva.online`, and the privacy policy page (`/privacy`, needed by the app stores).
 - **6.2** Owner auth API: login, refresh (Bearer tokens, not cookies), logout, forgot password, profile, preferences per garage, change password, delete account.
 - **6.3** Owner read API with the `owner_read` policies (database.md 6.4): cars, next services, history, invoices and their PDFs, garage logos.
 - **6.4** In-app notifications (the `IN_APP` adapter and inbox, moved here from Phase 4), push through Firebase Cloud Messaging, device tokens.

@@ -53,7 +53,7 @@ export class CustomersController {
     private readonly whatsapp: WhatsappService,
   ) {}
 
-  /** 201 for a new customer, 200 when this garage already has the phone (flow.md 13). */
+  /** 201 for a new customer, 200 when this garage already has the phone or email (flow.md 13). */
   @Post()
   @Audit('customer.create', 'customer')
   async create(
@@ -86,17 +86,16 @@ export class CustomersController {
     return this.customers.update(customerId, body);
   }
 
-  /**
-   * flow.md 2.4: "Invite to the app" (and "Send again"). Not for mechanics, who do not
-   * manage customers' accounts. Each call sends an email, so it is limited per IP.
-   */
-  @Post(':customerId/app-invite')
-  @Roles('OWNER', 'MANAGER', 'RECEPTIONIST')
+  /** flow.md 2.4: "Reset password" of the owner app, by the owner and managers. */
+  @Post(':customerId/app-password-reset')
+  @Roles('OWNER', 'MANAGER')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @Audit('customer.app_invite', 'customer')
-  inviteToApp(@Param('customerId', ParseUUIDPipe) customerId: string): Promise<CustomerDetail> {
-    return this.customers.inviteToApp(customerId);
+  @Audit('customer.app_password_reset', 'customer')
+  resetAppPassword(
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+  ): Promise<CustomerDetail> {
+    return this.customers.resetAppPassword(customerId);
   }
 
   /**

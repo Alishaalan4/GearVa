@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { paginationQuerySchema } from './pagination';
+import { ownerPasswordSchema } from './owners';
 import { PASSWORD_MIN_LENGTH, STAFF_ROLES, type StaffRole } from './staff';
 
 // The super admin's Users page (flow.md 11.8, step 5.9): Gearva's admins, every garage's
@@ -77,16 +78,20 @@ export interface AdminStaffItem {
 export const updateAdminStaffSchema = z.object({ isActive: z.boolean() });
 export type UpdateAdminStaffInput = z.infer<typeof updateAdminStaffSchema>;
 
-/** Garage staff and car owners: the app's own rule, 10+ characters. */
+/** Garage staff: the app's own rule, 10+ characters. */
 export const setUserPasswordSchema = z.object({ password: userPassword });
 export type SetUserPasswordInput = z.infer<typeof setUserPasswordSchema>;
+
+/** Car owners: the rule of the owner app (8+, a letter and a number). */
+export const setOwnerPasswordSchema = z.object({ password: ownerPasswordSchema });
+export type SetOwnerPasswordInput = z.infer<typeof setOwnerPasswordSchema>;
 
 // ---------------------------------------------------------------------------
 // Car owners
 // ---------------------------------------------------------------------------
 
-/** `ACTIVE` uses the app; `INVITED` has a login email but no password yet; `NONE` neither. */
-export const OWNER_ACCOUNT_STATES = ['ACTIVE', 'INVITED', 'NONE'] as const;
+/** `ACTIVE` created a password in the app; `NONE` has not yet. */
+export const OWNER_ACCOUNT_STATES = ['ACTIVE', 'NONE'] as const;
 export type OwnerAccountState = (typeof OWNER_ACCOUNT_STATES)[number];
 
 export const adminOwnersQuerySchema = paginationQuerySchema.extend({
@@ -99,8 +104,8 @@ export type AdminOwnersQuery = z.infer<typeof adminOwnersQuerySchema>;
 export interface AdminOwnerItem {
   id: string;
   name: string;
-  phone: string;
-  /** the app login, if any */
+  phone: string | null;
+  /** the login email, if any */
   email: string | null;
   account: OwnerAccountState;
   garages: { id: string; name: string }[];

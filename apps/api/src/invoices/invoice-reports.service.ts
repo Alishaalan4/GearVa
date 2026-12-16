@@ -160,17 +160,19 @@ export class InvoiceReportsService {
         ORDER BY total DESC, st."name_en"`;
 
       const customers = await tx.$queryRaw<
-        { id: string; name: string; phone: string; total: bigint; n: bigint }[]
+        { id: string; name: string; phone: string | null; total: bigint; n: bigint }[]
       >`
-        SELECT gc."id", COALESCE(cb."name", gc."name") AS name, o."phone",
+        SELECT gc."id", COALESCE(cb."name", gc."name") AS name,
+          CASE WHEN COALESCE(cb."phone_known", gc."phone_known") THEN o."phone" END AS phone,
           sum(i."total_cents") AS total, count(*) AS n
         FROM "invoices" i
         JOIN "garage_customers" gc ON gc."id" = i."garage_customer_id"
         JOIN "owners" o ON o."id" = gc."owner_id"
         LEFT JOIN "customer_branches" cb
           ON cb."garage_customer_id" = gc."id" AND cb."branch_id" = ${own}::uuid
+            AND NOT cb."is_home"
         WHERE ${invoicesInPeriod}
-        GROUP BY gc."id", gc."name", cb."name", o."phone"
+        GROUP BY gc."id", gc."name", gc."phone_known", cb."name", cb."phone_known", o."phone"
         ORDER BY total DESC, gc."id"
         LIMIT 5`;
 

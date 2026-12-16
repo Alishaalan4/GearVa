@@ -80,7 +80,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.19 Customers show their branches; "No reminder" label | Done | 2ea2a67 |
 | 7 | 7.20 Database backup and restore | Done | 5ade55f |
 | 7 | 7.21 Next.js security update (16.4.6) | Done | 4485e82 |
-| 7 | 7.22 API packages security update | Written, awaiting push | |
+| 7 | 7.22 API packages security update | Done | b34765a |
+| 7 | 7.23 Customers sign in by phone or email; no invite; garage reset | Written, awaiting push | |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3000,6 +3001,34 @@ The packages the live API uses on outside input, with high advisories (denial of
 
 **Verified:** lint, typecheck, format, build; all API tests (405). The built API on the test database: sign-in, broken JSON, an oversized body, the body-parser attack from its advisory, logo upload and reading it back, a fake image, a 4 MB file, a visit with its invoice and PDF.
 
-**Commit:** _(pending)_ "Step 7.22: API packages security update"
+**Commit:** b34765a "Step 7.22: API packages security update"
+
+---
+
+## 7.23 Customers sign in by phone or email (2026-12-16)
+
+**Summary**
+User decision (2026-12-15): many customers have only a phone number, so a customer is added with a phone, an email or both, and signs in to the owner app with either. The first time they create their own password and are in; there is no invite and no code (the user accepted the risk after being warned: flow.md 2.4).
+- **Database:** `owners.phone` may be null; `phone_known` on `garage_customers` and `customer_branches`; `find_or_create_owner()` takes a phone and/or an email, `set_owner_contact()` is new, `invite_owner()` is gone. The emails garages already have become logins when one person and one email clearly belong together.
+- **Owner app API (contract 1.7):** `POST /mobile/v1/auth/start` and `create-password`; login, forgot password and delete account take `identifier` (the old `email` still works). Passwords 8+ with a letter and a number. 100 first sign-ins an hour per IP. The lockout counts per person, whether the phone or the email is typed.
+- **Garage:** phone or email on New customer; a missing phone can be added later; the app card says what the customer does and since when they use it; **Reset password** for the owner and managers, refused when another garage (or, for a branch manager, another branch) has the customer. "Invite to the app" and its email are removed. WhatsApp is offered only with a phone.
+- **Privacy:** adding someone by email never shows a phone this garage or branch did not enter, in no list, search or page.
+- **Admin:** car owners are "Uses the app" or "Not using the app yet"; a password can be set for anyone.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `packages/database/prisma/migrations/20261216120000_owner_phone_or_email`, `schema.prisma`, `test/rls.test.ts` | Database |
+| `packages/contracts/src/owners.ts`, `customers.ts`, `admin-users.ts`, `reminders.ts`, `invoices.ts`, `errors.ts` | The rules and shapes |
+| `apps/api/src/owners/*`, `customers/*`, `reminders/*`, `visits/*`, `invoices/*`, `admin/users/*`, `notifications/templates` | The API |
+| `apps/garage-web/features/customers/*`, `reminders`, `search`, `vehicles`, `revenue`, `visits`, `owner`, `website`, `messages` | Garage app and website (support, privacy, terms, delete account) |
+| `apps/admin/features/users/users-page.tsx`, `messages` | Admin |
+| `apps/api/test/owner-sign-in.spec.ts` (new) and the tests of the old invite | 22 new tests |
+
+**Doc changes:** flow.md 1, 1.1, 2.4, 3.1, 11.8; database.md 4.1, 4.3, 6.6; mobile-api.md and mobile-brief.md 1.7; README. `Gearva-Owner-App-v1.7.pdf` built to the Desktop.
+
+**Verified:** all API tests (422) and database tests (39) pass; lint, typecheck, format, builds. The migration on a copy of the local database with prepared cases (shared, taken and existing emails). The built apps in a browser: adding by email, first sign-in, reset, adding the phone, the hourly limit, the website pages and the admin page.
+
+**Commit:** _(pending)_ "Step 7.23: customers sign in by phone or email"
 
 ---

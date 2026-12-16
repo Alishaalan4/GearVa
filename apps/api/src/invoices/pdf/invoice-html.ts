@@ -216,7 +216,7 @@ ${invoice.status === 'CANCELLED' ? `<div class="cancelled">${t.CANCELLED}${invoi
   <div>
     <div class="label">${t.customer}</div>
     <b>${e(customer.name)}</b>
-    <div><span dir="ltr">${e(customer.phone)}</span></div>
+    ${customer.phone ? `<div><span dir="ltr">${e(customer.phone)}</span></div>` : ''}
   </div>
   <div>
     <div class="label">${t.car}</div>

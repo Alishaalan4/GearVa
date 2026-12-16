@@ -64,9 +64,8 @@ function toStaffItem(
   };
 }
 
-function accountOf(owner: Pick<Owner, 'email' | 'passwordHash'>): OwnerAccountState {
-  if (owner.passwordHash) return 'ACTIVE';
-  return owner.email ? 'INVITED' : 'NONE';
+function accountOf(owner: Pick<Owner, 'passwordHash'>): OwnerAccountState {
+  return owner.passwordHash ? 'ACTIVE' : 'NONE';
 }
 
 /**
@@ -350,8 +349,7 @@ export class AdminUsersService {
       });
     }
     if (query.account === 'ACTIVE') filters.push({ passwordHash: { not: null } });
-    if (query.account === 'INVITED') filters.push({ email: { not: null }, passwordHash: null });
-    if (query.account === 'NONE') filters.push({ email: null });
+    if (query.account === 'NONE') filters.push({ passwordHash: null });
     const where: Prisma.OwnerWhereInput = filters.length ? { AND: filters } : {};
 
     const [rows, total] = await Promise.all([
@@ -386,7 +384,7 @@ export class AdminUsersService {
     return paginated(items, total, query);
   }
 
-  /** The set-password link to the login email (also for someone invited who never used it). */
+  /** The set-password link to the login email (also for someone without a password yet). */
   async sendOwnerLink(ownerId: string): Promise<SentLink> {
     requireSuperAdmin(this.context);
     const owner = await this.ownerWithEmail(ownerId);
@@ -397,7 +395,8 @@ export class AdminUsersService {
 
   async setOwnerPassword(ownerId: string, password: string): Promise<void> {
     requireSuperAdmin(this.context);
-    await this.ownerWithEmail(ownerId);
+    const owner = await this.db.owner.findUnique({ where: { id: ownerId } });
+    if (!owner) throw notFound('Owner');
     await this.ownerAuth.setPasswordFor(ownerId, password);
   }
 
@@ -416,7 +415,7 @@ export class AdminUsersService {
       throw new AppException(
         HttpStatus.CONFLICT,
         ERROR_CODES.NO_LOGIN_EMAIL,
-        'This person has no app login email: a garage must invite them first',
+        'This person has no login email: set a password for them instead',
       );
     }
     return { ...owner, email: owner.email };

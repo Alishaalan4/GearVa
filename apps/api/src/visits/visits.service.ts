@@ -206,7 +206,7 @@ export class VisitsService {
         deletedAt: null,
         ...carInBranch(actor.branchId),
       },
-      include: { customer: { select: { name: true } } },
+      include: { customer: { select: { name: true, phoneKnown: true } } },
     });
     if (!vehicle) throw vehicleNotFound();
     const branchId = await this.branchFor(tx, input.branchId, vehicle.id);
@@ -217,6 +217,7 @@ export class VisitsService {
       branchId,
       isHome: false,
       name: vehicle.customer.name,
+      phoneKnown: vehicle.customer.phoneKnown,
     });
     await linkCar(tx, { garageId, vehicleId: vehicle.id, branchId, isHome: false });
 

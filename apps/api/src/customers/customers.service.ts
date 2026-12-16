@@ -1,4 +1,4 @@
-import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   type CreateCustomerInput,
   type CreateCustomerResponse,
@@ -12,21 +12,13 @@ import {
   type UpdateCustomerInput,
   normalizePlate,
 } from '@gearva/contracts';
-import {
-  type Branch,
-  type CustomerBranch,
-  type Notification,
-  Prisma,
-  type TenantTx,
-} from '@gearva/database';
+import { type Branch, type CustomerBranch, Prisma, type TenantTx } from '@gearva/database';
 import { AuditService } from '../audit/audit.service';
-import { newAccessLink } from '../auth/access-links';
 import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { AppException } from '../common/errors/app-exception';
 import { paginated, toSkipTake } from '../common/pagination';
-import { ENV, type Env } from '../config/env';
-import { NotificationsService } from '../notifications/notifications.service';
+import { OwnerAuthService } from '../owners/owner-auth.service';
 import { SystemSettingsService } from '../system-settings/system-settings.service';
 import { carStatuses, worstStatus } from '../vehicles/car-status';
 import {
@@ -34,7 +26,7 @@ import {
   customerAt,
   customerInBranch,
   linkCustomer,
-  messageBranch,
+  phoneEndsWith,
 } from './branch-scope';
 import { toCustomerSummary, toVehicleItem } from './mappers';
 
@@ -42,11 +34,11 @@ export function customerNotFound(): AppException {
   return new AppException(HttpStatus.NOT_FOUND, ERROR_CODES.NOT_FOUND, 'Customer not found');
 }
 
-function appAlreadyActive(): AppException {
+function phoneNotAvailable(): AppException {
   return new AppException(
     HttpStatus.CONFLICT,
-    ERROR_CODES.OWNER_APP_ALREADY_ACTIVE,
-    'This person already uses the owner app; their cars from this garage appear there',
+    ERROR_CODES.PHONE_NOT_AVAILABLE,
+    'This phone number cannot be used for this customer',
   );
 }
 
@@ -61,8 +53,6 @@ function toBranches(links: (CustomerBranch & { branch: Branch })[]): CustomerBra
     .map(({ branch }) => ({ id: branch.id, code: branch.code, name: branch.name }));
 }
 
-type InviteOutcome = 'INVITED' | 'ALREADY_ACTIVE' | 'EMAIL_USED';
-
 /**
  * A garage's customers (flow.md 3.1, database.md 4.3). The phone belongs to the global
  * owner, reached only through find_or_create_owner() and the linked-only read policy
@@ -71,13 +61,10 @@ type InviteOutcome = 'INVITED' | 'ALREADY_ACTIVE' | 'EMAIL_USED';
  */
 @Injectable()
 export class CustomersService {
-  private readonly logger = new Logger(CustomersService.name);
-
   constructor(
     private readonly db: TenantDb,
-    private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
-    @Inject(ENV) private readonly env: Env,
+    private readonly ownerAuth: OwnerAuthService,
     private readonly systemSettings: SystemSettingsService,
     private readonly context: RequestContext,
   ) {}
@@ -88,30 +75,21 @@ export class CustomersService {
   }
 
   /**
-   * flow.md 3.1: find or create the owner by phone, then link them to this garage. A
-   * phone this garage already has returns the existing customer (`created: false`). One
+   * flow.md 3.1: find or create the person by phone or email, then link them here. A
+   * phone or email this garage already has returns the existing customer (`created: false`). One
    * known only at another branch becomes new here, with this branch's own file, and says
    * nothing about the other branch (step 7.18, flow.md 1.1).
    */
   async create(input: CreateCustomerInput): Promise<CreateCustomerResponse> {
-    let outcome: { customerId: string; created: boolean; invite: Notification | null };
+    let outcome: { customerId: string; created: boolean };
     try {
       outcome = await this.db.run((tx) => this.findOrLink(tx, input));
     } catch (error) {
-      // Two requests adding the same phone at once: the second one finds the first.
+      // Two requests adding the same person at once: the second one finds the first.
       const duplicate =
         error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
       if (!duplicate) throw error;
       outcome = await this.db.run((tx) => this.findOrLink(tx, input));
-    }
-
-    if (outcome.invite) {
-      try {
-        await this.notifications.dispatch(outcome.invite);
-      } catch (error) {
-        // The customer is saved; the row stays QUEUED (same rule as staff invites).
-        this.logger.error(`Could not queue customer invite ${outcome.invite.id}`, error as Error);
-      }
     }
     const detail = await this.load(outcome.customerId);
     return { ...detail, created: outcome.created };
@@ -138,7 +116,16 @@ export class CustomersService {
                   { name: named, branches: { some: { branchId, isHome: true } } },
                 ]
               : [{ name: named }]),
-            ...(digits.length >= 4 ? [{ owner: { phone: { endsWith: digits } } }] : []),
+            // step 7.23: their email, as this branch has it
+            ...(q.includes('@')
+              ? branchId
+                ? [
+                    { branches: { some: { branchId, email: named } } },
+                    { email: named, branches: { some: { branchId, isHome: true } } },
+                  ]
+                : [{ email: named }]
+              : []),
+            ...(digits.length >= 4 ? [phoneEndsWith(digits, branchId)] : []),
             // step 7.13: a plate, by its beginning, as the search page
             ...(plate.length >= 2
               ? [
@@ -218,23 +205,38 @@ export class CustomersService {
           deletedAt: null,
           ...customerInBranch(this.ownBranchId),
         },
-        include: { branches: true },
+        include: { owner: true, branches: true },
       });
       if (!current) throw customerNotFound();
+      const seen = customerAt(current, this.ownBranchId);
+      if (input.email === null && !input.phone && !seen.owner.phone) {
+        throw new AppException(
+          HttpStatus.BAD_REQUEST,
+          ERROR_CODES.CUSTOMER_CONTACT_REQUIRED,
+          'A customer needs a phone number or an email',
+        );
+      }
+      if (input.phone || input.email) {
+        const [row] = await tx.$queryRaw<{ outcome: 'OK' | 'PHONE_USED' }[]>`
+          SELECT set_owner_contact(${current.ownerId}::uuid, ${input.phone ?? null}::text,
+                                   ${input.email ?? null}::text, ${seen.email}::text) AS outcome`;
+        if (row?.outcome !== 'OK') throw phoneNotAvailable();
+      }
       const details = { name: input.name, notes: input.notes, email: input.email };
+      const phoneKnown = input.phone ? true : undefined;
       const link = current.branches.find((b) => b.branchId === this.ownBranchId);
       const ownFile = link !== undefined && !link.isHome;
-      if (ownFile && Object.values(details).some((v) => v !== undefined)) {
+      if (ownFile && (phoneKnown || Object.values(details).some((v) => v !== undefined))) {
         await tx.customerBranch.updateMany({
           where: { garageId, garageCustomerId: current.id, branchId: link.branchId },
-          data: details,
+          data: { ...details, phoneKnown },
         });
       }
       // What the customer asked for (no reminders, no offers) holds for the whole garage.
       await tx.garageCustomer.update({
         where: { id: current.id },
         data: {
-          ...(ownFile ? {} : details),
+          ...(ownFile ? {} : { ...details, phoneKnown }),
           remindersOptOut: input.remindersOptOut,
           marketingOptOut: input.marketingOptOut,
         },
@@ -244,100 +246,48 @@ export class CustomersService {
   }
 
   /**
-   * flow.md 2.4 step 1, "Invite to the app": emails the customer a link to set the
-   * password of their owner app account. Uses the garage's contact email for the customer,
-   * which becomes the person's login. The owner row is changed only by invite_owner()
-   * (database.md 6.6), inside this garage's transaction.
+   * flow.md 2.4: the owner or a manager takes the app password away, for a customer who
+   * forgot it and has no email, or whose account someone else opened. The customer then
+   * creates a new one in the app. Refused when it would open data this person may not see:
+   * the customer of another garage, or of a branch that is not theirs.
    */
-  async inviteToApp(customerId: string): Promise<CustomerDetail> {
+  async resetAppPassword(customerId: string): Promise<CustomerDetail> {
     const garageId = this.db.garageId;
-    const invite = await this.db.run(async (tx) => {
-      const found = await tx.garageCustomer.findFirst({
-        where: {
-          id: customerId,
-          garageId,
-          deletedAt: null,
-          ...customerInBranch(this.ownBranchId),
-        },
-        include: { owner: true, branches: true, garage: { select: { name: true } } },
-      });
-      if (!found) throw customerNotFound();
-      const customer = customerAt(found, this.ownBranchId);
-      if (customer.owner.passwordHash) throw appAlreadyActive();
-      const email = customer.email?.trim().toLowerCase();
-      if (!email) {
-        throw new AppException(
-          HttpStatus.BAD_REQUEST,
-          ERROR_CODES.CUSTOMER_EMAIL_REQUIRED,
-          'Add the customer’s email first',
-        );
-      }
-
-      const locale = customer.owner.locale === 'en' ? 'en' : 'ar';
-      const link = newAccessLink(
-        this.env.APP_URL_WEBSITE ?? this.env.APP_URL_GARAGE,
-        'invite',
-        `/${locale}/owner/set-password`,
+    const own = this.ownBranchId;
+    const customer = await this.db.run((tx) =>
+      tx.garageCustomer.findFirst({
+        where: { id: customerId, garageId, deletedAt: null, ...customerInBranch(own) },
+        include: { branches: true },
+      }),
+    );
+    if (!customer) throw customerNotFound();
+    if (own && customer.branches.some((b) => b.branchId !== own)) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        ERROR_CODES.PASSWORD_RESET_NOT_ALLOWED,
+        'This password cannot be reset here',
       );
-      const [row] = await tx.$queryRaw<{ outcome: InviteOutcome }[]>`
-        SELECT invite_owner(${customer.ownerId}::uuid, ${email}, ${link.tokenHash},
-                            ${link.expiresAt}::timestamptz) AS outcome`;
-      if (row?.outcome === 'ALREADY_ACTIVE') throw appAlreadyActive();
-      if (row?.outcome === 'EMAIL_USED') {
-        throw new AppException(
-          HttpStatus.CONFLICT,
-          ERROR_CODES.EMAIL_ALREADY_USED,
-          'Another person uses this email for the owner app',
-        );
-      }
-      if (row?.outcome !== 'INVITED') throw new Error('invite_owner returned no outcome');
-
-      const sentAt = new Date();
-      await tx.garageCustomer.update({
-        where: { id: customer.id },
-        data: { inviteSentAt: sentAt },
-      });
-      const { notification } = await this.notifications.record(tx, {
-        garageId,
-        ownerId: customer.ownerId,
-        branchId: await messageBranch(tx, garageId, customer.id, this.ownBranchId),
-        channel: 'EMAIL',
-        type: 'INVITE',
-        template: 'owner-invite',
-        locale,
-        recipient: email,
-        payload: { name: customer.name, garageName: customer.garage.name, link: link.url },
-        // One row per invite sent: "Send again" is a new intent.
-        dedupeKey: `OWNER_INVITE:${customer.id}:${sentAt.getTime()}`,
-        refType: 'customer',
-        refId: customer.id,
-      });
-      return notification;
-    });
-
-    try {
-      await this.notifications.dispatch(invite);
-    } catch (error) {
-      // The link is saved; the row stays QUEUED and the retry job picks it up (step 4.2).
-      this.logger.error(`Could not queue owner invite ${invite.id}`, error as Error);
     }
+    await this.ownerAuth.resetByGarage(customer.ownerId, garageId);
     return this.load(customerId);
   }
 
   private async findOrLink(
     tx: TenantTx,
     input: CreateCustomerInput,
-  ): Promise<{ customerId: string; created: boolean; invite: Notification | null }> {
+  ): Promise<{ customerId: string; created: boolean }> {
     const garageId = this.db.garageId;
     const garage = await tx.garage.findUniqueOrThrow({
       where: { id: garageId },
-      select: { name: true, defaultLocale: true },
+      select: { defaultLocale: true },
     });
     const chosen = await this.branchFor(tx, input.branchId);
     const locale = garage.defaultLocale === 'en' ? 'en' : 'ar';
-    // The owner's name and locale are used only when the phone is new (flow.md 3.1).
+    const phoneKnown = Boolean(input.phone);
+    // The owner's name and locale are used only when the person is new (flow.md 3.1).
     const [row] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT find_or_create_owner(${input.phone}, ${input.name}, ${locale}) AS id`;
+      SELECT find_or_create_owner(${input.phone ?? null}::text, ${input.email ?? null}::text,
+                                  ${input.name}, ${locale}) AS id`;
     const ownerId = row?.id;
     if (!ownerId) throw new Error('find_or_create_owner returned no id');
 
@@ -359,13 +309,26 @@ export class CustomersService {
           branchId: chosen,
           isHome: false,
           name: input.name,
+          phoneKnown,
           email: input.email ?? null,
           notes: input.notes ?? null,
         });
       }
+      // Added by email before, and now with the phone: it is theirs to see.
+      if (!isNewHere && phoneKnown) {
+        const link = existing.branches.find((b) => b.branchId === this.ownBranchId && !b.isHome);
+        if (link && !link.phoneKnown) {
+          await tx.customerBranch.updateMany({
+            where: { garageId, garageCustomerId: existing.id, branchId: link.branchId },
+            data: { phoneKnown },
+          });
+        } else if (!link && !existing.phoneKnown) {
+          await tx.garageCustomer.update({ where: { id: existing.id }, data: { phoneKnown } });
+        }
+      }
       // Branch staff are not told that another branch knows them.
       const created = isNewHere && this.ownBranchId !== null;
-      return { customerId: existing.id, created, invite: null };
+      return { customerId: existing.id, created };
     }
 
     const customer = await tx.garageCustomer.create({
@@ -375,28 +338,13 @@ export class CustomersService {
         name: input.name,
         notes: input.notes ?? null,
         email: input.email ?? null,
+        phoneKnown,
       },
     });
     const branchId =
       chosen ?? (await tx.branch.findFirstOrThrow({ where: { garageId, isMain: true } })).id;
     await linkCustomer(tx, { garageId, garageCustomerId: customer.id, branchId, isHome: true });
-    // flow.md 3.1 step 5: invite the customer to the owner app. Staff do not enter an
-    // email, so it waits for WhatsApp: the row is stored and logged as SKIPPED.
-    const { notification } = await this.notifications.record(tx, {
-      garageId,
-      ownerId,
-      branchId,
-      channel: 'WHATSAPP',
-      type: 'INVITE',
-      template: 'customer-app-invite',
-      locale,
-      recipient: input.phone,
-      payload: { name: input.name, garageName: garage.name },
-      dedupeKey: `CUSTOMER_INVITE:${customer.id}`,
-      refType: 'customer',
-      refId: customer.id,
-    });
-    return { customerId: customer.id, created: true, invite: notification };
+    return { customerId: customer.id, created: true };
   }
 
   /** Staff of one branch always use it; the others may choose one (null = not chosen). */
@@ -461,22 +409,18 @@ export class CustomersService {
     const since = link && !link.isHome ? link.createdAt : found.createdAt;
     // Whether the person uses the app, never their login email: another garage may have
     // sent the invite that set it (database.md 4.3: one garage never sees another's data).
-    const appStatus: OwnerAppStatus = customer.owner.passwordHash
-      ? 'ACTIVE'
-      : customer.inviteSentAt
-        ? 'INVITED'
-        : 'NONE';
+    const appStatus: OwnerAppStatus = customer.owner.passwordHash ? 'ACTIVE' : 'NONE';
     return {
       ...toCustomerSummary(customer),
       branches: showBranches ? toBranches(found.branches) : [],
       notes: customer.notes,
-      email: customer.email,
       remindersOptOut: customer.remindersOptOut,
       marketingOptOut: customer.marketingOptOut,
       createdAt: since.toISOString(),
       vehicles: customer.vehicles.map(toVehicleItem),
       appStatus,
-      inviteSentAt: customer.inviteSentAt?.toISOString() ?? null,
+      appSince:
+        appStatus === 'ACTIVE' ? (customer.owner.passwordSetAt?.toISOString() ?? null) : null,
     };
   }
 }

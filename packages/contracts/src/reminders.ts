@@ -195,7 +195,7 @@ export interface DueReminderItem {
   /** 1 = first reminder, 2 and 3 = follow-ups */
   round: number;
   kind: ReminderState['kind'];
-  customer: { id: string; name: string; phone: string };
+  customer: { id: string; name: string; phone: string | null };
   vehicle: { id: string; plate: string; make: string; model: string; distanceUnit: DistanceUnit };
   /** the service in both languages, for the staff screen; a custom name is the same in both */
   serviceName: { en: string; ar: string };
@@ -209,7 +209,7 @@ export interface DueReminderItem {
   /** the customer has an email, but this round's email failed or was skipped */
   emailFailed: boolean;
   /** wa.me link with the message already written, in the customer's language */
-  whatsappUrl: string;
+  whatsappUrl: string | null;
 }
 
 /**
@@ -220,7 +220,7 @@ export interface ReminderAttentionItem {
   reminderId: string;
   kind: 'SERVICE_DUE' | 'RECOMMENDED_NEXT';
   status: 'SOON' | 'OVERDUE';
-  customer: { id: string; name: string; phone: string };
+  customer: { id: string; name: string; phone: string | null };
   vehicle: {
     id: string;
     plate: string;
@@ -245,7 +245,8 @@ export interface ReminderAttentionItem {
   /** when the last round went out */
   lastNotifiedAt: string | null;
   /** the ready WhatsApp message, in the customer's language; digits-only phone */
-  whatsapp: { phone: string; text: string };
+  /** null for a customer without a phone */
+  whatsapp: { phone: string; text: string } | null;
 }
 
 /** POST /v1/reminders/:reminderId/whatsapp-sent: the round shown on the list. */

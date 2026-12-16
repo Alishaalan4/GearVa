@@ -147,7 +147,11 @@ export function VisitPage({ visitId, startFinish }: { visitId: string; startFini
         </Card>
       )}
 
-      <WhatsappMessage customerId={v.customer.id} visitId={v.id} />
+      <WhatsappMessage
+        customerId={v.customer.id}
+        hasPhone={v.customer.phone !== null}
+        visitId={v.id}
+      />
 
       {canEdit && finishing && (
         <FinishStep

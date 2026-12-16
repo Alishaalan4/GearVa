@@ -209,15 +209,16 @@ model Session {
 // and creates or finds one only through find_or_create_owner() (section 6.6).
 model Owner {
   id              String    @id @default(uuid(7)) @db.Uuid
-  // E.164, the login identity (Phase 6)
-  phone           String    @unique
+  // E.164. A person has a phone, a login email, or both, and signs in with either (step
+  // 7.23); null when garages only know their email
+  phone           String?   @unique
   // the name given by the first garage that added them
   name            String
-  // the owner app login (step 6.1, flow.md 2.4), lower case; set by a garage's invite
-  // through invite_owner(). Garages' contact emails stay on garage_customers.
+  // the other way to sign in (flow.md 2.4), lower case; set from the first email a garage
+  // enters. Garages' contact emails stay on garage_customers.
   email           String?   @unique
   locale          String
-  // argon2id; null until the owner sets a password through the invite link
+  // argon2id; null until the person creates it in the app (or after a reset)
   passwordHash    String?   @map("password_hash")
   // SHA-256 of the one-time set-password link (invite 7 days, reset 24 hours)
   inviteTokenHash String?   @unique @map("invite_token_hash")
@@ -429,7 +430,10 @@ model GarageCustomer {
   notes           String?
   // the garage's own contact email for reminders (flow.md 9), not the owner's login
   email           String?
+  // the app invites of before step 7.23
   inviteSentAt    DateTime? @map("invite_sent_at") @db.Timestamptz(3)
+  // false: this garage added them by email and never entered the phone, so it is not shown
+  phoneKnown      Boolean   @default(true) @map("phone_known")
   remindersOptOut Boolean   @default(false) @map("reminders_opt_out")
   marketingOptOut Boolean   @default(false) @map("marketing_opt_out")
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
@@ -461,6 +465,8 @@ model CustomerBranch {
   name             String?
   email            String?
   notes            String?
+  // as garage_customers.phone_known, for a branch with its own file
+  phoneKnown       Boolean  @default(true) @map("phone_known")
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   garage   Garage         @relation(fields: [garageId], references: [id])

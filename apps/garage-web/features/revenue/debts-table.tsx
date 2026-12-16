@@ -72,7 +72,7 @@ export function DebtsTable() {
                             {d.customer.name}
                           </Link>
                           <p className="text-xs text-muted" dir="ltr">
-                            {d.customer.phone}
+                            {d.customer.phone ?? d.customer.email}
                           </p>
                         </td>
                         <td className="py-3 pe-2 text-xs">

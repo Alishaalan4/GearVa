@@ -504,27 +504,27 @@
     "searchOwners": "Name, phone or email",
     "search": "Search",
     "allRoles": "All roles",
-    "sendInvite": "Send invite link",
+    "sendInvite": "Send password link",
     "sendReset": "Send reset link",
-    "inviteSent": "Invite link sent to {email}.",
+    "inviteSent": "A link to create a password was sent to {email}.",
     "resetSent": "Reset link sent to {email}.",
     "ownerHint": "A garage owner is not switched off here: suspend the garage instead.",
     "ownersPrivacy": "Personal data of the garages' customers: each time this list is opened, it is written to the audit log.",
     "allAccounts": "All",
     "account": {
       "ACTIVE": "Uses the app",
-      "INVITED": "Invited",
-      "NONE": "No app account"
+      "NONE": "Not using the app yet"
     },
-    "noLogin": "No app login yet: a garage must invite this person first.",
+    "noLogin": "This person has not created a password yet. They do it in the app with their phone or email; you can also set one for them.",
     "closeAccount": "Close app account",
     "confirmClose": "Yes, close it",
     "keep": "Keep it",
-    "closeHint": "The login email, password and phones are removed. The garages keep their records and can invite the person again.",
+    "closeHint": "The login email, password and phones are removed. The garages keep their records, and the person can start again with the phone number or email the garage has.",
     "accountClosed": "App account closed.",
     "signOutEverywhere": "Sign out everywhere",
     "signOutHint": "Ends every session on every device now. The password stays the same.",
-    "signedOut": "{count, plural, =0 {No open session was found.} one {Signed out of # session.} other {Signed out of # sessions.}}"
+    "signedOut": "{count, plural, =0 {No open session was found.} one {Signed out of # session.} other {Signed out of # sessions.}}",
+    "letterAndNumber": "With a letter and a number."
   },
   "audit": {
     "title": "Audit log",

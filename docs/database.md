@@ -99,7 +99,7 @@ Not a tenant table, but garage code may read the owners linked to its own custom
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
-| phone | text U | E.164, the identity of the person across garages |
+| phone | text? U | E.164, or null for someone garages know only by email (step 7.23). A person signs in with the phone or the email |
 | name | text | name given by the first garage that added them |
 | email | text? U | the owner's own email, the owner app login (Phase 6); set by a garage's invite (flow.md 2.4), lower case (a CHECK enforces it). Garages' contact emails stay on `garage_customers` |
 | locale | text | `ar` or `en`, used for invoices and notifications |
@@ -109,7 +109,7 @@ Not a tenant table, but garage code may read the owners linked to its own custom
 | passwordSetAt | timestamptz? | when the password was last set |
 | lastLoginAt | timestamptz? | null means the app was never used |
 
-The login columns came in step 6.1 (decision 2026-11-15, flow.md 2.4). Garage code changes them only through `invite_owner()` (section 6.6). Deleting the app account clears `email`, `passwordHash` and the token, and removes the sessions and device tokens.
+The login columns came in step 6.1 (decision 2026-11-15, flow.md 2.4). Garage code changes them only through `find_or_create_owner()` and `set_owner_contact()` (section 6.6). Deleting the app account clears `email`, `passwordHash` and the token, and removes the sessions and device tokens.
 
 `owner_otps` (phone + one-time code) was planned for Phase 6 but never created: the login is email + password since 2026-10-29.
 
@@ -220,7 +220,8 @@ Each garage has exactly one `OWNER` created by the admin when the garage is crea
 | ownerId | uuid FK | find-or-create `owners` by phone when adding |
 | name | text | the garage's own name for the customer |
 | notes | text? | private to this garage |
-| inviteSentAt | timestamptz? | |
+| inviteSentAt | timestamptz? | the app invites of before step 7.23 |
+| phoneKnown | bool | false when this garage added the person by email and never entered the phone, which is then not shown (step 7.23). `customer_branches` has the same for a branch with its own file |
 | email | text? | the garage's own contact email for the customer, used for reminders (flow.md 9). Added in Phase 4 (decision 2026-11-05). Kept per garage, not on `owners`, so one garage can neither see nor overwrite the email another garage entered |
 | remindersOptOut / marketingOptOut | bool | honored by every channel |
 | deletedAt | timestamptz? | |
@@ -625,8 +626,8 @@ Decided in step 2.1 (2026-10-23); the earlier text called `owners` a platform ta
 
 **Owners: linked-only access.** `owners` has no `garage_id`, yet garage code needs a customer's phone, name, email and locale. So:
 - `owners` has RLS enabled (not forced) with one policy, `owners_linked_read`: `gearva_app` may `SELECT` an owner only when a `garage_customers` row of the current garage points to it. A garage can never list or search all owners, even with a buggy query.
-- `gearva_app` has no `INSERT`/`UPDATE` on `owners`. It gets an owner's id with `SELECT find_or_create_owner(phone, name, locale)`: a `SECURITY DEFINER` function that checks the phone is E.164 and a tenant context is set, inserts the owner if the phone is new (`ON CONFLICT DO NOTHING`), and returns **only the id**. Adding a customer is then one tenant transaction: `find_or_create_owner`, then insert the `garage_customers` link.
-- "Invite to the app" (step 6.1, flow.md 2.4) is garage code too: it calls `SELECT invite_owner(ownerId, email, tokenHash, expiresAt)`, another `SECURITY DEFINER` function. It needs a tenant context and an owner linked to a live customer of that garage, and returns `INVITED` (email and link saved), `ALREADY_ACTIVE` (the owner already set a password; nothing changes) or `EMAIL_USED` (another owner has that email; nothing changes). Only `gearva_app` may execute it.
+- `gearva_app` has no `INSERT`/`UPDATE` on `owners`. It gets an owner's id with `SELECT find_or_create_owner(phone, email, name, locale)`: a `SECURITY DEFINER` function that needs a tenant context and a phone (E.164) or an email (lower case). It finds the person by phone, else by login email, else creates them, and returns **only the id**, so the table cannot be browsed. A phone joins a person known only by email; a login email is set only for someone with neither one nor a password.
+- A garage completes its own customers with `SELECT set_owner_contact(ownerId, phone, email, oldEmail)` (step 7.23), another `SECURITY DEFINER` function. It needs a tenant context and an owner linked to a live customer of that garage. It sets a phone only for someone without one (`PHONE_USED` otherwise), and the login email only while there is no password, when nobody else uses it, and only over nothing or the email this garage had itself.
 - `gearva_platform` (admin, owner login in Phase 6) reads and writes `owners` normally.
 - Rows created in SQL get UUID v7 ids from `gearva_uuid_v7()` (Postgres 18 has `uuidv7()` built in).
 

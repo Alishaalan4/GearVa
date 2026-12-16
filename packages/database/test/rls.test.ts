@@ -202,7 +202,7 @@ describe('Phase 2 tables', () => {
   const ownerIdFor = (garageId: string, phone: string) =>
     asGarage(garageId, async (tx) => {
       const rows = await tx.$queryRaw<{ id: string }[]>`
-        SELECT find_or_create_owner(${phone}, 'Test Owner', 'en') AS id`;
+        SELECT find_or_create_owner(${phone}, NULL, 'Test Owner', 'en') AS id`;
       return rows[0]?.id as string;
     });
 
@@ -246,7 +246,43 @@ describe('Phase 2 tables', () => {
     it('it refuses bad input and needs a tenant context', async () => {
       await expect(ownerIdFor(garageA, '03123456')).rejects.toThrow(/E\.164/);
       await expect(
-        app.$queryRaw`SELECT find_or_create_owner(${newPhone()}, 'X', 'en')`,
+        app.$queryRaw`SELECT find_or_create_owner(${newPhone()}, NULL, 'X', 'en')`,
+      ).rejects.toThrow(/tenant context/);
+    });
+
+    it('one id per email for someone without a phone, and a phone joins them (step 7.23)', async () => {
+      const email = `e${Date.now()}@test.local`;
+      const phone = newPhone();
+      const find = (garageId: string, p: string | null, e: string | null) =>
+        asGarage(
+          garageId,
+          async (tx) =>
+            (
+              await tx.$queryRaw<{ id: string }[]>`
+                SELECT find_or_create_owner(${p}::text, ${e}::text, 'By email', 'en') AS id`
+            )[0]!.id,
+        );
+      const id = await find(garageA, null, email);
+      expect(await find(garageB, null, email)).toBe(id);
+      expect(await find(garageB, phone, email)).toBe(id);
+      expect(await find(garageA, phone, null)).toBe(id);
+      // Someone else with the same email is another person.
+      expect(await find(garageA, newPhone(), email)).not.toBe(id);
+      await expect(find(garageA, null, null)).rejects.toThrow(/phone or an email/);
+      await expect(find(garageA, null, 'Upper@test.local')).rejects.toThrow(/lower case/);
+    });
+
+    it('set_owner_contact works only on the garage’s own customers', async () => {
+      const ownerId = await ownerIdFor(garageA, newPhone());
+      const set = (garageId: string) =>
+        asGarage(
+          garageId,
+          (tx) =>
+            tx.$queryRaw`SELECT set_owner_contact(${ownerId}::uuid, NULL, 'x@test.local', NULL)`,
+        );
+      await expect(set(garageA)).rejects.toThrow(/not a customer of this garage/);
+      await expect(
+        app.$queryRaw`SELECT set_owner_contact(${ownerId}::uuid, NULL, NULL, NULL)`,
       ).rejects.toThrow(/tenant context/);
     });
 
@@ -547,7 +583,7 @@ describe('Phase 3 tables', () => {
     const phone = `+96171${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`;
     return asGarage(garageA, async (tx) => {
       const rows = await tx.$queryRaw<{ id: string }[]>`
-        SELECT find_or_create_owner(${phone}, 'Invoice Owner', 'en') AS id`;
+        SELECT find_or_create_owner(${phone}, NULL, 'Invoice Owner', 'en') AS id`;
       const ownerId = rows[0]?.id as string;
       const customer = await tx.garageCustomer.create({
         data: { garageId: garageA, ownerId, name: 'Invoice Owner' },

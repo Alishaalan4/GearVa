@@ -7,6 +7,7 @@ import {
   type AdminStaffItem,
   type AdminUserItem,
   OWNER_ACCOUNT_STATES,
+  OWNER_PASSWORD_MIN_LENGTH,
   PASSWORD_MIN_LENGTH,
   type Paginated,
   STAFF_ROLES,
@@ -77,10 +78,13 @@ function Actions({ children }: { children: ReactNode }) {
 function SetPassword({
   url,
   min,
+  letterAndNumber = false,
   onDone,
 }: {
   url: string;
   min: number;
+  /** car owners: the owner app asks for both (flow.md 2.4) */
+  letterAndNumber?: boolean;
   onDone: (message: string) => void;
 }) {
   const t = useTranslations('users');
@@ -92,13 +96,21 @@ function SetPassword({
       onDone(t('passwordSet'));
     },
   });
+  const valid =
+    password.length >= min &&
+    (!letterAndNumber || (/\p{L}/u.test(password) && /\p{N}/u.test(password)));
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (password.length >= min) save.mutate();
+    if (valid) save.mutate();
   };
   return (
     <form className="space-y-2" onSubmit={submit}>
-      <Field label={t('newPassword')} hint={t('newPasswordHint', { min })}>
+      <Field
+        label={t('newPassword')}
+        hint={[t('newPasswordHint', { min }), letterAndNumber && t('letterAndNumber')]
+          .filter(Boolean)
+          .join(' ')}
+      >
         <Input
           type="text"
           autoComplete="off"
@@ -109,7 +121,7 @@ function SetPassword({
         />
       </Field>
       <ApiErrorAlert error={save.error} />
-      <Button type="submit" variant="secondary" disabled={save.isPending || password.length < min}>
+      <Button type="submit" variant="secondary" disabled={save.isPending || !valid}>
         {t('setPassword')}
       </Button>
     </form>
@@ -686,8 +698,7 @@ function OwnerRow({
         <Td>
           <p className="font-medium">{owner.name}</p>
           <p className="text-xs text-muted" dir="ltr">
-            {owner.phone}
-            {owner.email ? ` · ${owner.email}` : ''}
+            {[owner.phone, owner.email].filter(Boolean).join(' · ')}
           </p>
         </Td>
         <Td className="text-xs">{owner.garages.map((g) => g.name).join(', ') || '—'}</Td>
@@ -703,11 +714,10 @@ function OwnerRow({
         <tr>
           <td colSpan={5}>
             <Actions>
-              {owner.account === 'NONE' ? (
-                <p className="text-sm text-muted">{t('noLogin')}</p>
-              ) : (
-                <>
-                  <div className="flex flex-wrap gap-2">
+              <>
+                {owner.account === 'NONE' && <p className="text-sm text-muted">{t('noLogin')}</p>}
+                <div className="flex flex-wrap gap-2">
+                  {owner.email && (
                     <Button
                       variant="secondary"
                       disabled={link.isPending}
@@ -715,40 +725,41 @@ function OwnerRow({
                     >
                       {owner.account === 'ACTIVE' ? t('sendReset') : t('sendInvite')}
                     </Button>
-                    {confirmClose ? (
-                      <>
-                        <Button
-                          variant="danger"
-                          disabled={close.isPending}
-                          onClick={() => close.mutate()}
-                        >
-                          {t('confirmClose')}
-                        </Button>
-                        <Button variant="secondary" onClick={() => setConfirmClose(false)}>
-                          {t('keep')}
-                        </Button>
-                      </>
-                    ) : (
-                      <Button variant="danger" onClick={() => setConfirmClose(true)}>
-                        {t('closeAccount')}
-                      </Button>
-                    )}
-                  </div>
-                  {confirmClose && <p className="text-xs text-muted">{t('closeHint')}</p>}
-                  <ApiErrorAlert error={link.error ?? close.error} />
-                  {owner.account === 'ACTIVE' && (
-                    <SignOutEverywhere
-                      url={`/admin/v1/users/owners/${owner.id}/sign-out`}
-                      onDone={onChanged}
-                    />
                   )}
-                  <SetPassword
-                    url={`/admin/v1/users/owners/${owner.id}/password`}
-                    min={PASSWORD_MIN_LENGTH}
+                  {owner.account !== 'ACTIVE' ? null : confirmClose ? (
+                    <>
+                      <Button
+                        variant="danger"
+                        disabled={close.isPending}
+                        onClick={() => close.mutate()}
+                      >
+                        {t('confirmClose')}
+                      </Button>
+                      <Button variant="secondary" onClick={() => setConfirmClose(false)}>
+                        {t('keep')}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button variant="danger" onClick={() => setConfirmClose(true)}>
+                      {t('closeAccount')}
+                    </Button>
+                  )}
+                </div>
+                {confirmClose && <p className="text-xs text-muted">{t('closeHint')}</p>}
+                <ApiErrorAlert error={link.error ?? close.error} />
+                {owner.account === 'ACTIVE' && (
+                  <SignOutEverywhere
+                    url={`/admin/v1/users/owners/${owner.id}/sign-out`}
                     onDone={onChanged}
                   />
-                </>
-              )}
+                )}
+                <SetPassword
+                  url={`/admin/v1/users/owners/${owner.id}/password`}
+                  min={OWNER_PASSWORD_MIN_LENGTH}
+                  letterAndNumber
+                  onDone={onChanged}
+                />
+              </>
             </Actions>
           </td>
         </tr>

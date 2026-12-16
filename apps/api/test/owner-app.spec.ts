@@ -74,10 +74,9 @@ describe('Owner app: auth and profile (step 6.2)', () => {
     });
 
     it('one error for a wrong password, an unknown email and an account without password', async () => {
-      const invitedOnly = randomPhone();
-      const email = `invited-${invitedOnly.slice(-6)}@test.local`;
-      const customerId = await addCustomer(app, staff, invitedOnly, email);
-      await http().post(`/v1/customers/${customerId}/app-invite`).set('Cookie', staff).expect(200);
+      const addedOnly = randomPhone();
+      const email = `added-${addedOnly.slice(-6)}@test.local`;
+      await addCustomer(app, staff, addedOnly, email);
 
       for (const body of [
         { email: owner.email, password: 'wrong password 1' },
@@ -224,7 +223,7 @@ describe('Owner app: auth and profile (step 6.2)', () => {
       const wrong = await http()
         .post('/mobile/v1/me/password')
         .set(bearer(here.accessToken))
-        .send({ currentPassword: 'wrong password 1', newPassword: 'brand new password' })
+        .send({ currentPassword: 'wrong password 1', newPassword: 'brand new password 2' })
         .expect(401);
       expect(wrong.body.code).toBe('INVALID_CREDENTIALS');
       await http()
@@ -235,7 +234,7 @@ describe('Owner app: auth and profile (step 6.2)', () => {
       await http()
         .post('/mobile/v1/me/password')
         .set(bearer(here.accessToken))
-        .send({ currentPassword: OWNER_PASSWORD, newPassword: 'brand new password' })
+        .send({ currentPassword: OWNER_PASSWORD, newPassword: 'brand new password 2' })
         .expect(204);
 
       await http().get('/mobile/v1/me').set(bearer(here.accessToken)).expect(200);
@@ -244,7 +243,7 @@ describe('Owner app: auth and profile (step 6.2)', () => {
         .post('/mobile/v1/auth/login')
         .send({ email: owner.email, password: OWNER_PASSWORD })
         .expect(401);
-      await ownerLogin(app, owner.email, 'brand new password');
+      await ownerLogin(app, owner.email, 'brand new password 2');
     });
 
     it('forgot password: always 202; an account gets one reset email a minute', async () => {
@@ -316,14 +315,15 @@ describe('Owner app: auth and profile (step 6.2)', () => {
         }),
       ).toBe(0);
 
-      // The garage still has the customer, and can invite the person again.
+      // The garage still has the customer, who may start again with the phone.
       const detail = await http().get(`/v1/customers/${owner.customerId}`).set('Cookie', staff);
       expect(detail.status).toBe(200);
-      expect(detail.body.appStatus).toBe('INVITED');
-      await http()
-        .post(`/v1/customers/${owner.customerId}/app-invite`)
-        .set('Cookie', staff)
+      expect(detail.body.appStatus).toBe('NONE');
+      const start = await http()
+        .post('/mobile/v1/auth/start')
+        .send({ identifier: owner.phone })
         .expect(200);
+      expect(start.body.next).toBe('CREATE_PASSWORD');
     });
 
     it('the website page (2.6) deletes with email and password, like the app', async () => {

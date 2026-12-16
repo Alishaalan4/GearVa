@@ -3,22 +3,57 @@ import type { DistanceUnit } from './distance';
 import { LOCALES, type Locale } from './garages';
 import { INVOICE_STATUSES, type InvoiceStatus, type PaymentMethod } from './invoices';
 import { paginationQuerySchema } from './pagination';
+import { normalizePhone } from './phone';
 import type { NextServiceStatus } from './reminders';
-import { PASSWORD_MIN_LENGTH, type SetPasswordInput, setPasswordSchema } from './staff';
+import { setPasswordSchema } from './staff';
 
 // Car owners and the owner app (V3, flow.md 2.4, docs/mobile-api.md).
 
-const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
-const newPassword = z.string().min(PASSWORD_MIN_LENGTH).max(200);
+/** Car owners (user decision 2026-12-15): shorter than staff, with a letter and a number. */
+export const OWNER_PASSWORD_MIN_LENGTH = 8;
+export const ownerPasswordSchema = z
+  .string()
+  .min(OWNER_PASSWORD_MIN_LENGTH)
+  .max(200)
+  .regex(/\p{L}/u, 'Use at least one letter')
+  .regex(/\p{N}/u, 'Use at least one number');
+const newPassword = ownerPasswordSchema;
 const anyPassword = z.string().min(1).max(200);
 const refreshToken = z.string().min(20).max(200);
 
 /**
- * POST /mobile/v1/auth/set-password: the web page behind the owner's invite and reset
- * links (gearva.online/owner/set-password?token=...). Same rule as staff: 10+ characters.
+ * The phone or the email a person signs in with (step 7.23): the email in lower case, or the
+ * phone in E.164 ("03 123 456" and "+961 3 123456" are the same).
  */
-export const ownerSetPasswordSchema = setPasswordSchema;
-export type OwnerSetPasswordInput = SetPasswordInput;
+export const ownerIdentifierSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(254)
+  .transform((value, ctx) => {
+    const found = value.includes('@')
+      ? z.email().safeParse(value.toLowerCase()).data
+      : normalizePhone(value);
+    if (!found) {
+      ctx.addIssue({ code: 'custom', message: 'Enter a valid phone number or email' });
+      return z.NEVER;
+    }
+    return found;
+  });
+
+/** Apps from before step 7.23 send `email`; it is read as the identifier. */
+const acceptEmail = (body: unknown) => {
+  if (typeof body !== 'object' || body === null || 'identifier' in body) return body;
+  const { email: identifier, ...rest } = body as Record<string, unknown>;
+  return identifier === undefined ? body : { ...rest, identifier };
+};
+
+/**
+ * POST /mobile/v1/auth/set-password: the web page behind the emailed reset link
+ * (gearva.online/owner/set-password?token=...).
+ */
+export const ownerSetPasswordSchema = setPasswordSchema.extend({ password: newPassword });
+export type OwnerSetPasswordInput = z.infer<typeof ownerSetPasswordSchema>;
 
 export interface OwnerSetPasswordResponse {
   /** the login email to type in the app */
@@ -29,20 +64,43 @@ export interface OwnerSetPasswordResponse {
 // Auth (mobile-api.md 2)
 // ---------------------------------------------------------------------------
 
-export const ownerLoginSchema = z.object({ email, password: anyPassword });
+/** POST /mobile/v1/auth/start: what comes after the phone or email. */
+export const ownerStartSchema = z.object({ identifier: ownerIdentifierSchema });
+export type OwnerStartInput = z.infer<typeof ownerStartSchema>;
+
+export interface OwnerStartResponse {
+  /** CREATE_PASSWORD the first time (or after a reset), else PASSWORD */
+  next: 'PASSWORD' | 'CREATE_PASSWORD';
+}
+
+/** POST /mobile/v1/auth/create-password: the first password; signs the person in. */
+export const ownerCreatePasswordSchema = z.object({
+  identifier: ownerIdentifierSchema,
+  password: newPassword,
+});
+export type OwnerCreatePasswordInput = z.infer<typeof ownerCreatePasswordSchema>;
+
+export const ownerLoginSchema = z.preprocess(
+  acceptEmail,
+  z.object({ identifier: ownerIdentifierSchema, password: anyPassword }),
+);
 export type OwnerLoginInput = z.infer<typeof ownerLoginSchema>;
 
 /** refresh and logout send the refresh token in the body (a phone has no cookies). */
 export const ownerRefreshSchema = z.object({ refreshToken });
 export type OwnerRefreshInput = z.infer<typeof ownerRefreshSchema>;
 
-export const ownerForgotPasswordSchema = z.object({ email });
+export const ownerForgotPasswordSchema = z.preprocess(
+  acceptEmail,
+  z.object({ identifier: ownerIdentifierSchema }),
+);
 export type OwnerForgotPasswordInput = z.infer<typeof ownerForgotPasswordSchema>;
 
 export interface OwnerAccount {
   id: string;
   name: string;
-  email: string;
+  /** null for someone who signs in with their phone and has no email */
+  email: string | null;
   locale: Locale;
 }
 
@@ -71,8 +129,8 @@ export interface OwnerGarage {
 }
 
 export interface OwnerProfile extends OwnerAccount {
-  /** E.164 */
-  phone: string;
+  /** E.164; null for someone who signs in with their email and has no phone */
+  phone: string | null;
   unreadNotifications: number;
   garages: OwnerGarage[];
 }

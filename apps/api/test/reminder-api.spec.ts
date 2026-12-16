@@ -263,8 +263,8 @@ describe('Reminder API', () => {
       });
       const item = items.find((i) => i.reminderId === soon.reminderId);
       expect(item).toMatchObject({ status: 'SOON', round: 1, emailFailed: false });
-      expect(item?.whatsapp.phone).toBe(soon.phone.replace(/\D/g, ''));
-      expect(item?.whatsapp.text).toContain('Kia Rio');
+      expect(item?.whatsapp?.phone).toBe(soon.phone.replace(/\D/g, ''));
+      expect(item?.whatsapp?.text).toContain('Kia Rio');
     });
 
     it('a round sent on WhatsApp is counted; the car stays listed with nothing to count', async () => {

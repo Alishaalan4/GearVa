@@ -10,7 +10,7 @@ export interface TestOwner {
   ownerId: string;
   email: string;
   phone: string;
-  /** the customer row at the garage that invited them */
+  /** the customer row at the garage that added them */
   customerId: string;
 }
 
@@ -37,13 +37,13 @@ export async function addCustomer(
   return id;
 }
 
-/** The token from the newest owner email (invite or reset) of this owner. */
+/** The token from the newest reset email of this owner. */
 export async function latestOwnerLinkToken(
   app: INestApplication,
   ownerId: string,
 ): Promise<string> {
   const n = await app.get(PlatformDb).client.notification.findFirstOrThrow({
-    where: { ownerId, template: { in: ['owner-invite', 'password-reset'] } },
+    where: { ownerId, template: 'password-reset' },
     orderBy: { createdAt: 'desc' },
   });
   return new URL((n.payload as { link: string }).link).searchParams.get('token') as string;
@@ -51,7 +51,7 @@ export async function latestOwnerLinkToken(
 
 /**
  * A car owner with an app account, made the real way (flow.md 2.4): the garage adds the
- * customer with an email, invites them, and the owner sets a password on the web page.
+ * customer, who creates a password in the app.
  */
 export async function createOwnerAccount(
   app: INestApplication,
@@ -60,27 +60,22 @@ export async function createOwnerAccount(
 ): Promise<TestOwner> {
   const email = `sara-${randomUUID().slice(0, 8)}@test.local`;
   const customerId = await addCustomer(app, staffCookie, phone, email);
-  await request(app.getHttpServer())
-    .post(`/v1/customers/${customerId}/app-invite`)
-    .set('Cookie', staffCookie)
+  const res = await request(app.getHttpServer())
+    .post('/mobile/v1/auth/create-password')
+    .send({ identifier: phone, password: OWNER_PASSWORD })
     .expect(200);
-  const owner = await app.get(PlatformDb).client.owner.findUniqueOrThrow({ where: { phone } });
-  await request(app.getHttpServer())
-    .post('/mobile/v1/auth/set-password')
-    .send({ token: await latestOwnerLinkToken(app, owner.id), password: OWNER_PASSWORD })
-    .expect(200);
-  return { ownerId: owner.id, email, phone, customerId };
+  return { ownerId: res.body.owner.id, email, phone, customerId };
 }
 
 /** Owner app login; returns the tokens. */
 export async function ownerLogin(
   app: INestApplication,
-  email: string,
+  identifier: string,
   password = OWNER_PASSWORD,
 ): Promise<{ accessToken: string; refreshToken: string }> {
   const res = await request(app.getHttpServer())
     .post('/mobile/v1/auth/login')
-    .send({ email, password })
+    .send({ identifier, password })
     .expect(200);
   return { accessToken: res.body.accessToken, refreshToken: res.body.refreshToken };
 }

@@ -78,7 +78,7 @@ export class OwnerAccountService {
       return {
         id: owner.id,
         name: owner.name,
-        email: owner.email ?? '',
+        email: owner.email,
         locale: owner.locale === 'en' ? 'en' : 'ar',
         phone: owner.phone,
         unreadNotifications,
@@ -149,18 +149,17 @@ export class OwnerAccountService {
     await this.ownerAuth.closeAppAccount(owner.id);
   }
 
-  /** The owner's current password, with the same per-email lockout as the login. */
+  /** The owner's current password, with the same lockout as the login. */
   private async verifyPassword(password: string): Promise<{ id: string }> {
     const owner = await this.platformDb.client.owner.findUniqueOrThrow({
       where: { id: this.ownerDb.ownerId },
     });
-    const email = owner.email ?? owner.id;
-    await this.attempts.assertNotLockedOut('owner', email);
+    await this.attempts.assertNotLockedOut('owner', owner.id);
     if (!(await this.passwords.verify(owner.passwordHash, password))) {
-      await this.attempts.recordFailure('owner', email);
+      await this.attempts.recordFailure('owner', owner.id);
       throw wrongPassword();
     }
-    await this.attempts.clear('owner', email);
+    await this.attempts.clear('owner', owner.id);
     return owner;
   }
 

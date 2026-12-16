@@ -114,7 +114,7 @@ export function CustomerList() {
                 <div className="min-w-0">
                   <p className="truncate font-bold">{c.name}</p>
                   <p className="text-sm text-soft-ink sm:truncate">
-                    <span dir="ltr">{c.phone}</span> ·{' '}
+                    <span dir="ltr">{c.phone ?? c.email}</span> ·{' '}
                     {c.plates.length > 0 ? (
                       <span dir="ltr">{c.plates.join(', ')}</span>
                     ) : (

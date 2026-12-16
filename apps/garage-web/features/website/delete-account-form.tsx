@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ownerLoginSchema } from '@gearva/contracts';
+import { ownerIdentifierSchema } from '@gearva/contracts';
 import { Alert, Button, Card, Field, Input } from '@gearva/ui';
 import { PasswordInput } from '@gearva/ui/password-input';
 import { useMutation } from '@tanstack/react-query';
@@ -13,8 +13,12 @@ import { Link } from '@/i18n/navigation';
 import { apiPost } from '@/lib/api';
 import { PublicShell } from './public-shell';
 
-// The login's email and password, plus a box the person must tick (checked only here).
-const formSchema = ownerLoginSchema.extend({ sure: z.boolean().refine((v) => v) });
+// The app's sign-in, plus a box the person must tick (checked only here).
+const formSchema = z.object({
+  identifier: ownerIdentifierSchema,
+  password: z.string().min(1).max(200),
+  sure: z.boolean().refine((v) => v),
+});
 type FormValues = z.infer<typeof formSchema>;
 
 /**
@@ -26,11 +30,11 @@ export function DeleteAccountForm() {
   const tp = useTranslations('password');
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: { email: '', password: '', sure: false },
+    defaultValues: { identifier: '', password: '', sure: false },
   });
   const remove = useMutation({
-    mutationFn: ({ email, password }: FormValues) =>
-      apiPost<void>('/mobile/v1/auth/delete-account', { email, password }),
+    mutationFn: ({ identifier, password }: FormValues) =>
+      apiPost<void>('/mobile/v1/auth/delete-account', { identifier, password }),
   });
   const { errors } = form.formState;
 
@@ -53,13 +57,12 @@ export function DeleteAccountForm() {
             noValidate
             onSubmit={form.handleSubmit((values) => remove.mutate(values))}
           >
-            <Field label={t('email')} error={errors.email && t('emailInvalid')}>
+            <Field label={t('identifier')} error={errors.identifier && t('identifierInvalid')}>
               <Input
-                type="email"
-                autoComplete="email"
+                autoComplete="username"
                 dir="ltr"
-                aria-invalid={!!errors.email}
-                {...form.register('email')}
+                aria-invalid={!!errors.identifier}
+                {...form.register('identifier')}
               />
             </Field>
             <Field label={t('password')} error={errors.password && t('passwordInvalid')}>

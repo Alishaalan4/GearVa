@@ -99,7 +99,7 @@ export function SearchPanel() {
                     <>
                       <p className="font-bold">{r.customer.name}</p>
                       <p className="text-sm text-muted">
-                        <span dir="ltr">{r.customer.phone}</span> · {t('noCar')}
+                        <span dir="ltr">{r.customer.phone ?? r.customer.email}</span> · {t('noCar')}
                       </p>
                     </>
                   )}

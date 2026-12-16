@@ -9,7 +9,7 @@ import {
 import { Button, Card, Field, Input, Select, Textarea } from '@gearva/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { type UseFormRegisterReturn, useForm } from 'react-hook-form';
+import { type UseFormRegisterReturn, useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 import { ApiErrorAlert } from '@/components/api-error';
 import { useStaff } from '@/features/auth/use-staff';
@@ -43,7 +43,7 @@ function BranchField({ field }: { field: UseFormRegisterReturn }) {
 }
 
 /**
- * flow.md 3.1: name and phone, and an optional email for reminders (flow.md 9). A phone
+ * flow.md 3.1: a name, and a phone or an email (step 7.23). A phone or email
  * this garage already has opens that customer instead of creating a duplicate (flow.md 13).
  */
 export function NewCustomerForm({ phone = '' }: { phone?: string }) {
@@ -56,6 +56,7 @@ export function NewCustomerForm({ phone = '' }: { phone?: string }) {
     defaultValues: { name: '', phone, email: '', notes: '' },
   });
   const { errors } = form.formState;
+  const [phoneTyped, emailTyped] = useWatch({ control: form.control, name: ['phone', 'email'] });
 
   const create = useMutation({
     mutationFn: (values: CreateCustomerInput) =>
@@ -86,7 +87,12 @@ export function NewCustomerForm({ phone = '' }: { phone?: string }) {
           <Field
             label={t('phone')}
             hint={t('phoneHint')}
-            error={errors.phone && t('invalid.phone')}
+            error={
+              errors.phone &&
+              (errors.phone.type === 'custom' && !phoneTyped && !emailTyped
+                ? t('invalid.contact')
+                : t('invalid.phone'))
+            }
           >
             <Input
               type="tel"

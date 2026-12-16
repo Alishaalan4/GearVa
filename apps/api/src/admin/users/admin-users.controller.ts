@@ -22,6 +22,7 @@ import {
   adminStaffQuerySchema,
   createAdminUserSchema,
   setAdminPasswordSchema,
+  setOwnerPasswordSchema,
   setUserPasswordSchema,
   updateAdminStaffSchema,
   updateAdminUserSchema,
@@ -37,6 +38,7 @@ class SetAdminPasswordDto extends createZodDto(setAdminPasswordSchema) {}
 class AdminStaffQueryDto extends createZodDto(adminStaffQuerySchema) {}
 class UpdateAdminStaffDto extends createZodDto(updateAdminStaffSchema) {}
 class SetUserPasswordDto extends createZodDto(setUserPasswordSchema) {}
+class SetOwnerPasswordDto extends createZodDto(setOwnerPasswordSchema) {}
 class AdminOwnersQueryDto extends createZodDto(adminOwnersQuerySchema) {}
 
 /**
@@ -153,7 +155,7 @@ export class AdminUsersController {
   @Audit('admin.users.owner.password', 'owner')
   setOwnerPassword(
     @Param('ownerId', ParseUUIDPipe) ownerId: string,
-    @Body() body: SetUserPasswordDto,
+    @Body() body: SetOwnerPasswordDto,
   ): Promise<void> {
     return this.users.setOwnerPassword(ownerId, body.password);
   }

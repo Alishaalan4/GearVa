@@ -19,7 +19,7 @@
     "BAD_REQUEST": "The request was not valid.",
     "VALIDATION_FAILED": "Some fields are not valid. Check the form and try again.",
     "UNAUTHORIZED": "Your session has ended. Sign in again.",
-    "INVALID_CREDENTIALS": "Wrong email or password.",
+    "INVALID_CREDENTIALS": "Wrong phone, email or password.",
     "FORBIDDEN": "You are not allowed to do this.",
     "NOT_FOUND": "Not found. Refresh the page and try again.",
     "RATE_LIMITED": "Too many attempts. Wait a few minutes and try again.",
@@ -50,9 +50,12 @@
     "FILE_TOO_LARGE": "The file is too large.",
     "REMINDER_NOT_DUE": "This reminder is not due any more. The list was refreshed.",
     "VIEW_ONLY": "You are viewing this garage as a Gearva admin: nothing can be changed.",
-    "OWNER_APP_ALREADY_ACTIVE": "This customer already uses the Gearva app. Their cars from your garage already appear there.",
-    "CUSTOMER_EMAIL_REQUIRED": "Add the customer’s email first (Edit).",
-    "BRANCHES_MANAGED_BY_GEARVA": "Adding a branch or switching one on or off is done by Gearva. Contact us."
+    "BRANCHES_MANAGED_BY_GEARVA": "Adding a branch or switching one on or off is done by Gearva. Contact us.",
+    "OWNER_HAS_NO_PASSWORD": "This customer has not created a password yet. They can do it in the app.",
+    "PASSWORD_RESET_NOT_ALLOWED": "You cannot reset this password here. The customer can use “Forgot password” in the app if they have an email, or ask the garage owner or Gearva.",
+    "PHONE_NOT_AVAILABLE": "This phone number cannot be used for this customer. It may belong to someone else.",
+    "CUSTOMER_PHONE_REQUIRED": "Add the customer’s phone number first (Edit).",
+    "CUSTOMER_CONTACT_REQUIRED": "A customer needs a phone number or an email."
   },
   "nav": {
     "home": "Search",
@@ -99,8 +102,8 @@
     "title": "Set your Gearva app password",
     "intro": "Choose the password you will use in the Gearva app, with the email this link was sent to.",
     "password": "New password",
-    "passwordHint": "At least {min} characters.",
-    "passwordInvalid": "Use at least {min} characters.",
+    "passwordHint": "At least {min} characters, with a letter and a number.",
+    "passwordInvalid": "Use at least {min} characters, with a letter and a number.",
     "confirm": "Repeat the password",
     "confirmMismatch": "The two passwords are not the same.",
     "submit": "Save password",
@@ -222,7 +225,7 @@
     "newTitle": "New customer",
     "name": "Name",
     "phone": "Phone",
-    "phoneHint": "Any format, for example 03 123 456 or +961 3 123 456.",
+    "phoneHint": "Any format, for example 03 123 456 or +961 3 123 456. Fill in the phone, the email, or both.",
     "branch": "Branch",
     "branchHint": "Only this branch's staff (and people of all branches) see the customer, until they visit another branch.",
     "branchMain": "Main branch",
@@ -230,7 +233,7 @@
     "notes": "Notes (only your garage sees them)",
     "submit": "Save customer",
     "notFound": "This customer does not exist.",
-    "existing": "This phone number already belongs to {name}. Here is their file.",
+    "existing": "This phone number or email already belongs to {name}. Here is their file.",
     "remindersOptOut": "No service reminders",
     "marketingOptOut": "No offers",
     "cars": "Cars",
@@ -240,25 +243,27 @@
       "name": "Enter a name (2 to 120 characters).",
       "phone": "Enter a valid phone number.",
       "notes": "Use at most 1000 characters.",
-      "email": "Enter a valid email address."
+      "email": "Enter a valid email address.",
+      "contact": "Enter a phone number or an email."
     },
-    "email": "Email (optional)",
+    "email": "Email",
     "emailHint": "Service reminders are emailed automatically. Without an email, they appear in Reminders for WhatsApp.",
     "app": {
       "title": "Gearva app",
       "status": {
-        "NONE": "Not invited",
-        "INVITED": "Invited",
+        "NONE": "Not using it yet",
         "ACTIVE": "Uses the app"
       },
-      "noneText": "The customer can see their cars, service history and invoices in the Gearva app.",
-      "invitedText": "Invite sent on {date}. The link works for 7 days.",
+      "howPhone": "The customer downloads the Gearva app, enters this phone number and creates a password.",
+      "howEmail": "The customer downloads the Gearva app, enters this email and creates a password.",
+      "howBoth": "The customer downloads the Gearva app, enters this phone number or email and creates a password.",
       "activeText": "The customer uses the app: their cars from your garage appear there.",
-      "needsEmail": "Add the customer’s email (Edit) to invite them.",
-      "invite": "Invite to the app",
-      "sendAgain": "Send again",
-      "sent": "Invite sent to {email}."
-    }
+      "activeSince": "The customer created their password on {date}. Their cars from your garage appear in the app.",
+      "reset": "Reset password",
+      "resetConfirm": "The customer is signed out of the app and creates a new password with their phone or email. Tell them now, so nobody else does it first.",
+      "resetDone": "The password is reset. Ask the customer to open the app and create a new one."
+    },
+    "phoneAddHint": "Not entered yet. Once saved it is the customer’s identity and does not change."
   },
   "vehicles": {
     "newTitle": "New car for {name}",
@@ -698,12 +703,12 @@
       "who": {
         "title": "Who is responsible",
         "p1": "Each garage decides what it records about its own customers and is responsible for those records. Gearva keeps and processes them on the garage’s behalf.",
-        "p2": "For your owner app account (your login email and password), Gearva is responsible."
+        "p2": "For your owner app account (your phone number or login email, and your password), Gearva is responsible."
       },
       "collect": {
         "title": "What we keep",
         "p1": "About garage customers: name, phone number, an email if the garage adds one, cars (plate, make, model, year, odometer readings), the services done, invoices and payments, and the reminders sent.",
-        "p2": "For the owner app: your login email, your password (stored only as a secure hash, never readable), your language, your phone’s notification token, and the time and IP address of each sign-in.",
+        "p2": "For the owner app: your phone number or login email, your password (stored only as a secure hash, never readable), your language, your phone’s notification token, and the time and IP address of each sign-in.",
         "p3": "About garage staff and garages that apply on this website: name, email, phone, garage details and sign-in records. We use only the cookies needed to keep you signed in and remember your language: no advertising or tracking cookies."
       },
       "use": {
@@ -850,8 +855,8 @@
     "title": "Support",
     "intro": "Gearva keeps your car’s services, invoices and reminders from the garages you visit. Here is how to get help with the Gearva app.",
     "accountTitle": "Getting an account",
-    "account": "There is no sign-up in the app. Your garage invites you: ask them to add your email and tap “Invite to the app”. You will get an email to set your password, then sign in to the app with that email.",
-    "forgot": "Forgot your password? Tap “Forgot password” on the app’s sign-in screen and we will email you a link to choose a new one.",
+    "account": "Your garage adds you as a customer with your phone number or email. Open the app, enter that phone number or email, and create a password. After that, sign in with it and your password.",
+    "forgot": "Forgot your password? Tap “Forgot password” on the app’s sign-in screen: if your garage has your email, we send you a link to choose a new one. If not, ask your garage to reset your password, then create a new one in the app.",
     "contactTitle": "Contact us",
     "contact": "For your cars, services or invoices, contact your garage: they keep those records. For the app itself, write to us and we will answer within two working days.",
     "deleteLink": "Delete your app account",
@@ -860,12 +865,10 @@
   },
   "deleteAccount": {
     "title": "Delete your Gearva app account",
-    "intro": "Here you can delete your Gearva owner app account without the app. Sign in with the email and password you use in the app.",
+    "intro": "Here you can delete your Gearva owner app account without the app. Sign in with the phone number or email and the password you use in the app.",
     "removed": "Removed at once: your login email, your password, every signed-in phone and its notifications.",
     "kept": "Kept by your garages: their own records of your cars, visits and invoices (their business records). Ask a garage if you want them changed.",
     "inApp": "You can also do this in the app: Profile, then “Delete account”.",
-    "email": "Email",
-    "emailInvalid": "Enter the email you use in the app.",
     "password": "Password",
     "passwordInvalid": "Enter your password.",
     "sure": "I understand that my app account will be deleted and cannot be restored.",
@@ -873,7 +876,9 @@
     "submit": "Delete my account",
     "done": "Your Gearva app account is deleted. You have been signed out on every phone.",
     "forgot": "Forgot your password, or no access to the app?",
-    "supportLink": "Contact support"
+    "supportLink": "Contact support",
+    "identifier": "Phone number or email",
+    "identifierInvalid": "Enter the phone number or email you use in the app."
   },
   "terms": {
     "title": "Terms and conditions",
@@ -884,7 +889,7 @@
     "sections": {
       "about": {
         "title": "About Gearva",
-        "p1": "Gearva is a service that car garages use to record their customers’ cars, services and invoices, to send service reminders, and to share offers. Car owners invited by a garage can see their own records in the Gearva owner app.",
+        "p1": "Gearva is a service that car garages use to record their customers’ cars, services and invoices, to send service reminders, and to share offers. Car owners who are customers of a garage can see their own records in the Gearva owner app.",
         "p2": "Gearva provides the software only. The garages do the work on the cars, set their own prices and are responsible for their services."
       },
       "service": {
@@ -894,7 +899,7 @@
       },
       "accounts": {
         "title": "Accounts",
-        "p1": "Garages apply on the website; Gearva reviews each application and creates the garage account. The garage owner then invites their staff. Car owners get an app account only when a garage invites them; there is no public sign-up.",
+        "p1": "Garages apply on the website; Gearva reviews each application and creates the garage account. The garage owner then invites their staff. Car owners can open an app account only with the phone number or email their garage has for them; there is no public sign-up.",
         "p2": "Keep your password private and do not share your account. You are responsible for what is done with your account. Tell us at once if you think someone else has used it.",
         "p3": "The information you give us must be true and kept up to date."
       },
@@ -907,7 +912,7 @@
       "garageDuties": {
         "title": "What garages are responsible for",
         "p1": "Each garage is responsible for the records it enters (customers, cars, services, invoices and prices), for having the right to record its customers’ details, and for the invoices it issues to them.",
-        "p2": "A garage may invite a customer to the app, send reminders and show offers only to its own customers. Customers can stop reminders and offers at any time."
+        "p2": "A garage may send reminders and show offers only to its own customers. Customers can stop reminders and offers at any time."
       },
       "owners": {
         "title": "For car owners",
@@ -972,7 +977,8 @@
       "SERVICE_DUE": "Service reminder",
       "THANK_YOU": "Thank you",
       "FREE": "My own message"
-    }
+    },
+    "needsPhone": "This customer has no phone number. Add it (Edit) to write to them on WhatsApp."
   },
   "carStatus": {
     "OVERDUE": "Overdue",

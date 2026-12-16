@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   type OwnerSetPasswordResponse,
-  PASSWORD_MIN_LENGTH,
+  OWNER_PASSWORD_MIN_LENGTH,
   ownerSetPasswordSchema,
 } from '@gearva/contracts';
 import { Alert, AuthFrame, Button, Field } from '@gearva/ui';
@@ -93,8 +93,8 @@ export function OwnerSetPasswordForm({ token }: { token: string | undefined }) {
       >
         <Field
           label={t('password')}
-          hint={t('passwordHint', { min: PASSWORD_MIN_LENGTH })}
-          error={errors.password && t('passwordInvalid', { min: PASSWORD_MIN_LENGTH })}
+          hint={t('passwordHint', { min: OWNER_PASSWORD_MIN_LENGTH })}
+          error={errors.password && t('passwordInvalid', { min: OWNER_PASSWORD_MIN_LENGTH })}
         >
           <PasswordInput
             showLabel={tp('show')}

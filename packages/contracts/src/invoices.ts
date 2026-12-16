@@ -262,7 +262,7 @@ export interface InvoiceDetail extends InvoiceSummary {
   warrantyText: string | null;
   terms: string | null;
   /** copies from the moment of issue: they never change with the customer or car */
-  customer: { name: string; phone: string };
+  customer: { name: string; phone: string | null };
   vehicle: {
     plate: string;
     make: string;
@@ -359,7 +359,7 @@ export interface RevenueReport {
   topCustomers: {
     customerId: string;
     name: string;
-    phone: string;
+    phone: string | null;
     invoicedCents: number;
     invoiceCount: number;
   }[];

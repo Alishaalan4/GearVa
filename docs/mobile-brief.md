@@ -5,6 +5,7 @@
 | 1.0 | 2026-11-15 | First version, with API contract 1.0 |
 | 1.4 | 2026-11-18 | With API contract 1.4: **every endpoint is live** on the test server (section 7 table). A test owner login is sent in a separate message |
 | 1.6 | 2026-11-30 | With API contract 1.6: payment method `WHISH` is now `CARD` (Visa card), and the values are listed (API 5.2). Store links in section 6 ("Store requirements we already handle"): privacy, terms, support, account deletion |
+| 1.7 | 2026-12-16 | With API contract 1.7: **sign-in by phone number or email**. New screens "Create your password" and "You are all set" (section 3, 1a to 1d); no more invites. The current build keeps working until you release the change |
 
 This brief and the API contract (`mobile-api.md`, the second part of this PDF) are everything needed to build the Gearva owner app. Updates come as new versions of this PDF; the tables at the top of both parts say what changed.
 
@@ -32,7 +33,7 @@ The server (API) is built by the Gearva team and is live on the test server (sec
 - **Arabic and English**, with the full right-to-left layout in Arabic. The app opens in the phone's language when it is Arabic or English, else in English; the owner can switch in the profile.
 - **Light and dark mode**, following the phone.
 - **Read-only for owners:** they look at their data; the garage records everything.
-- **No sign-up screen:** a garage invites the owner by email, and the owner sets a password on a web page (mobile-api 2.1). The app has **log in** and **forgot password** only.
+- **Sign-in by phone number or email** (mobile-api 2.1): the first time, the owner creates a password; after that, they sign in with it. Only a phone number or email their garage has can open an account, so there is no "Sign up" button.
 
 ---
 
@@ -42,8 +43,11 @@ The design prototype (`gearva-demo.html`, sent with this PDF) shows the owner ap
 
 | # | Screen | Shows | API |
 |---|---|---|---|
-| 1 | **Welcome / Log in** | Gearva logo, email, password, "Forgot password?". A short line: "Your garage gives you access to the app." | 2.2 |
-| 2 | **Forgot password** | Email field; then "If this email has an account, we sent a link." | 2.5 |
+| 1a | **Welcome** | Gearva logo, one field **"Phone number or email"**, **Continue**. Help text: "Use the phone number or email your garage has for you." Use a normal keyboard, not the number pad: emails are typed here too | 2.7 |
+| 1b | **Password** (when `next` is `PASSWORD`) | What they typed (tap to change), password with an eye button, "Forgot password?", **Log in** | 2.2 |
+| 1c | **Create your password** (when `next` is `CREATE_PASSWORD`) | "Choose a password only you know. Your garage cannot see it." New password and confirm, each with an eye button; three checks that turn green: at least 8 characters, a letter and a number, both match; **Create password** | 2.8 |
+| 1d | **You are all set** | A green check, "Next time, sign in with your phone number or email and your password.", **See my cars** | none |
+| 2 | **Forgot password** | Phone number or email; then "If your garage has your email, we sent you a link. If not, ask your garage to reset your password." | 2.5 |
 | 3 | **Starting up** | Shown while the server wakes (502/503/timeout): "Starting up, one moment…" with retries | 1.4 |
 | 4 | **Home: my cars** | One card per car: plate, make and model, the garage's name, about how many km now, and the **next service** with a coloured status (OK / soon / overdue). Unread notifications badge | 4.1, 3.1 |
 | 5 | **Car** | The car's details, the list of **upcoming services** (km and/or date, status), and its **service history** (newest first, loads more on scroll) | 4.2, 4.3 |
@@ -53,7 +57,7 @@ The design prototype (`gearva-demo.html`, sent with this PDF) shows the owner ap
 | 9 | **Notifications** | The inbox: title, text, garage, time; unread ones highlighted; tap opens the linked car, invoice or offer; "Mark all as read" | 6.1, 6.2 |
 | 10 | **Offers** | Active offers from the owner's garages: image, title, text, discount, until when, garage. Tapping opens the offer | 7.1, 7.2, 7.3 |
 | 11 | **Garages** | The owner's garages: name, logo, phone (tap to call), location; per garage, switches for "Reminders" and "Offers" | 3.1, 3.3, 3.6 |
-| 12 | **Profile** | Name, email, phone (read only); language; change password; log out; **delete account** (with password and a clear warning) | 3.2, 3.4, 3.5, 2.4 |
+| 12 | **Profile** | Name, email, phone (read only; hide the one that is `null`); language; change password; log out; **delete account** (with password and a clear warning) | 3.2, 3.4, 3.5, 2.4 |
 
 Navigation suggestion: a bottom bar with **Cars**, **Invoices**, **Offers**, **Notifications** and **Profile**; Garages is reached from Profile.
 
@@ -109,10 +113,11 @@ The API was built in steps; since contract 1.4 (2026-11-18) **every endpoint is 
 | Step | Server side (Gearva team) | App side (you) |
 |---|---|---|
 | Start | API contract 1.0 | Project setup, theme, localisation, navigation, all screens with example data |
-| 6.1–6.2 | Owner accounts, invite emails, the set-password page, **login API live** | Real login, refresh, logout, forgot password, profile |
+| 6.1–6.2 | Owner accounts, the set-password page, **login API live** | Real login, refresh, logout, forgot password, profile |
 | 6.3 | **Cars, history and invoices live** (PDF included) | Connect screens 4–8 |
 | 6.4 | **Notifications and push live** | Inbox, FCM, device tokens |
 | 6.5 | **Offers live** (garages can create them) | Offers screens |
+| 7.23 | **Sign-in by phone number or email live** (API 1.7) | Screens 1a to 1d and 2 |
 | Release | Production server (the client's own accounts) | Store builds and release |
 
 Status 2026-11-18: steps 6.1 to 6.5 are **live**. Push works from the server through the client's Firebase project; please send us a test device token from a debug build so we can confirm a push reaches a real phone.
@@ -135,4 +140,4 @@ Status 2026-11-18: steps 6.1 to 6.5 are **live**. Push works from the server thr
   - Support (Apple asks for a support URL): `https://gearva.online/support`
   - Account deletion without the app (Google Play, Data safety form): `https://gearva.online/delete-account`
 - **Account deletion** inside the app (mobile-api 3.5), which Apple and Google require.
-- **No sign-up:** for the store review we provide a demo owner login on the test server.
+- **No public sign-up:** for the store review we provide a demo owner login on the test server. In the review notes, say that accounts open only with a phone number or email a garage has.

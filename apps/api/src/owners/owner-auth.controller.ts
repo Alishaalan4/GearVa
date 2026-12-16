@@ -3,10 +3,13 @@ import { Throttle } from '@nestjs/throttler';
 import {
   type OwnerAuthResponse,
   type OwnerSetPasswordResponse,
+  type OwnerStartResponse,
+  ownerCreatePasswordSchema,
   ownerForgotPasswordSchema,
   ownerLoginSchema,
   ownerRefreshSchema,
   ownerSetPasswordSchema,
+  ownerStartSchema,
 } from '@gearva/contracts';
 import { createZodDto } from 'nestjs-zod';
 import { Audit } from '../audit/audit.decorator';
@@ -15,11 +18,13 @@ import { RequestContext } from '../common/context/request-context';
 import { OwnerAuthService } from './owner-auth.service';
 
 class OwnerSetPasswordDto extends createZodDto(ownerSetPasswordSchema) {}
+class OwnerStartDto extends createZodDto(ownerStartSchema) {}
+class OwnerCreatePasswordDto extends createZodDto(ownerCreatePasswordSchema) {}
 class OwnerLoginDto extends createZodDto(ownerLoginSchema) {}
 class OwnerRefreshDto extends createZodDto(ownerRefreshSchema) {}
 class OwnerForgotPasswordDto extends createZodDto(ownerForgotPasswordSchema) {}
 
-/** mobile-api.md 2.2: 10 tries per minute per IP (plus the per-email lockout). */
+/** 10 tries per minute per IP (plus the per-person lockout). */
 const AUTH_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 
 /**
@@ -41,6 +46,24 @@ export class OwnerAuthController {
   @Audit('owner.set_password', 'owner')
   setPassword(@Body() body: OwnerSetPasswordDto): Promise<OwnerSetPasswordResponse> {
     return this.auth.setPassword(body);
+  }
+
+  /** mobile-api.md 2.7: the first screen. */
+  @Post('start')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(AUTH_LIMIT)
+  @Audit('owner.sign_in_start', 'owner')
+  start(@Body() body: OwnerStartDto): Promise<OwnerStartResponse> {
+    return this.auth.start(body.identifier);
+  }
+
+  /** mobile-api.md 2.8: the first password; signs in. */
+  @Post('create-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(AUTH_LIMIT)
+  @Audit('owner.create_password', 'owner')
+  createPassword(@Body() body: OwnerCreatePasswordDto): Promise<OwnerAuthResponse> {
+    return this.auth.createPassword(body, this.clientMeta());
   }
 
   @Post('login')
@@ -76,13 +99,13 @@ export class OwnerAuthController {
     return this.auth.deleteAccount(body);
   }
 
-  /** Always 202: the answer never tells whether the email has an account. */
+  /** Always 202: the answer never tells whether the phone or email has an account. */
   @Post('forgot-password')
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Audit('owner.forgot_password', 'owner')
   async forgotPassword(@Body() body: OwnerForgotPasswordDto): Promise<void> {
-    await this.auth.forgotPassword(body.email);
+    await this.auth.forgotPassword(body.identifier);
   }
 
   private clientMeta() {

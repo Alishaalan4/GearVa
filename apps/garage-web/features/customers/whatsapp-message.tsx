@@ -22,7 +22,15 @@ const MESSAGE_ROLES: readonly StaffRole[] = ['OWNER', 'MANAGER', 'RECEPTIONIST']
  * customer's language), change it if needed, and open WhatsApp on the customer's number
  * with the text in place; staff press send there, from the garage's own phone.
  */
-export function WhatsappMessage({ customerId, visitId }: { customerId: string; visitId?: string }) {
+export function WhatsappMessage({
+  customerId,
+  hasPhone,
+  visitId,
+}: {
+  customerId: string;
+  hasPhone: boolean;
+  visitId?: string;
+}) {
   const t = useTranslations('whatsapp');
   const staff = useStaff();
   const [open, setOpen] = useState(false);
@@ -33,9 +41,9 @@ export function WhatsappMessage({ customerId, visitId }: { customerId: string; v
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-semibold">{t('title')}</h2>
-          <p className="text-sm text-muted">{t('intro')}</p>
+          <p className="text-sm text-muted">{hasPhone ? t('intro') : t('needsPhone')}</p>
         </div>
-        {!open && (
+        {hasPhone && !open && (
           <Button type="button" onClick={() => setOpen(true)}>
             {t('start')}
           </Button>

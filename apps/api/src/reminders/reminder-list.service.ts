@@ -12,6 +12,7 @@ import {
 import { RequestContext } from '../common/context/request-context';
 import { TenantDb } from '../common/db/tenant-db';
 import { AppException } from '../common/errors/app-exception';
+import { customerAt } from '../customers/branch-scope';
 import { paginated, toSkipTake } from '../common/pagination';
 import { fromDbDate } from '../maintenance/records.service';
 import {
@@ -122,10 +123,12 @@ export class ReminderListService {
         round: toSend.has(reminder.id) ? o.round : null,
         emailFailed: toSend.has(reminder.id) && Boolean(customer.email),
         lastNotifiedAt: reminder.lastNotifiedAt?.toISOString() ?? null,
-        whatsapp: {
-          phone: customer.owner.phone.replace(/\D/g, ''),
-          text: this.reminders.whatsappText(o, garage.name),
-        },
+        whatsapp: customer.owner.phone
+          ? {
+              phone: customer.owner.phone.replace(/\D/g, ''),
+              text: this.reminders.whatsappText(o, garage.name),
+            }
+          : null,
       };
     });
     return paginated(items, sorted.length, query);
@@ -174,7 +177,7 @@ export class ReminderListService {
         },
         include: {
           sourceRecord: { select: { branchId: true } },
-          vehicle: { include: { customer: { include: { owner: true } } } },
+          vehicle: { include: { customer: { include: { owner: true, branches: true } } } },
         },
       });
       if (!reminder) throw reminderNotFound();
@@ -189,7 +192,14 @@ export class ReminderListService {
           'This reminder round is not due',
         );
       }
-      const { customer } = reminder.vehicle;
+      const customer = customerAt(reminder.vehicle.customer, reminder.sourceRecord.branchId);
+      if (!customer.owner.phone) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          ERROR_CODES.CUSTOMER_PHONE_REQUIRED,
+          'Add the customer’s phone number first',
+        );
+      }
       const now = new Date();
       await tx.notification.createMany({
         data: [

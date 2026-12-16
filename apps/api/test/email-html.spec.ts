@@ -6,9 +6,9 @@ const APP = 'https://gearva.online';
 
 describe('emailHtml', () => {
   it('has the logo, the same paragraphs, and the link as a button', () => {
-    const email = renderEmail('owner-invite', 'en', {
+    const email = renderEmail('password-reset', 'en', {
       name: 'Sara',
-      garageName: 'Haddad Auto',
+      hours: 24,
       link: 'https://gearva.online/en/owner/set-password?token=abc',
     });
     const html = emailHtml(email, 'en', APP);
@@ -21,9 +21,9 @@ describe('emailHtml', () => {
   });
 
   it('Arabic is right to left, with the Arabic button', () => {
-    const email = renderEmail('owner-invite', 'ar', {
+    const email = renderEmail('password-reset', 'ar', {
       name: 'سارة',
-      garageName: 'كراج حداد',
+      hours: 24,
       link: 'https://gearva.online/ar/owner/set-password?token=abc',
     });
     const html = emailHtml(email, 'ar', APP);
@@ -48,11 +48,6 @@ describe('emailHtml', () => {
     const samples: Record<string, object> = {
       'staff-invite': { name: 'Sam', garageName: 'G', link: `${APP}/set-password?token=x` },
       'password-reset': { name: 'Sam', link: `${APP}/set-password?token=x`, hours: 24 },
-      'owner-invite': {
-        name: 'Sam',
-        garageName: 'G',
-        link: `${APP}/en/owner/set-password?token=x`,
-      },
       'service-reminder': {
         customerName: 'Sam',
         garageName: 'G',

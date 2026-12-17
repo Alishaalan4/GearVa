@@ -90,7 +90,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.29 Full test of every role and branch, live; fixes | Done | ffa9427 |
 | 7 | 7.30 Customers and search in one page | Done | cbf441b |
 | 7 | 7.31 Admin sign-in with a recovery code | Done | 7d66c50 |
-| 7 | 7.32 Business page with filters | Done | (next commit) |
+| 7 | 7.32 Business page with filters | Done | e65d084 |
+| 7 | 7.33 Switching language keeps the page | Done | (next commit) |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3278,6 +3279,31 @@ User request: the admin Business page should look better and show the data: how,
 **Doc changes:** flow.md 11.5 (rewritten), 11.4.
 
 **Verified:** all 468 API tests pass; lint, typecheck, format, builds. The built app in a browser with sample payments: every filter, clear, half-typed dates, pages, English and Arabic, computer and phone width, the Settings link, the garage card. Not checked on live yet.
+
+Live after the push (2026-12-17): the Business page with every filter, its list equal to its totals; a service "Shaalan" added for the garage Shaalan only, recorded on a test car (both test invoices cancelled), hidden and shown again; a message to that garage shown and taken down; the audit log; 44 admin page views. The 39 database and 93 contracts tests pass. test-checklist.md updated.
+
+**Commit:** e65d084 "Step 7.32: business page with filters"
+
+---
+
+## 7.33 Switching language keeps the page (2026-12-17)
+
+**Summary**
+User report: the page "Choose a service first." with nothing to tap. Switching language dropped the part of the address after `?`, so the page forgot the chosen service.
+- The language button now keeps the whole address, in the garage app, the website and the admin. This also fixes the set-password links (staff and customers), which lost their one-time code, and the audit log of one garage.
+- The service page opened without a service shows the service buttons and the link back to the car (or visit).
+- What was typed in a form is still cleared when the language changes.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `apps/garage-web/components/language-toggle.tsx`, `apps/admin/components/language-toggle.tsx` | Keep the address |
+| `apps/garage-web/features/quick-entry/quick-entry-page.tsx`, `messages` | The buttons instead of the error |
+| `docs/test-checklist.md` | The live checks of 7.32 |
+
+**Doc changes:** flow.md 4.1; test-checklist.md.
+
+**Verified:** in a browser on the built app: both set-password pages, the service page with and without a service, the admin audit log, English to Arabic and back; lint, typecheck, format, builds. The API did not change.
 
 **Commit:** (filled in with the next step)
 

@@ -350,7 +350,6 @@
   "quick": {
     "pickService": "ابدأ خدمة",
     "notAllowed": "دورك لا يسمح بتسجيل الخدمات.",
-    "noService": "اختر خدمة أولًا.",
     "backToCar": "→ {plate}",
     "backToVisit": "→ الزيارة",
     "visitOdometer": "عدّاد هذه الزيارة: {value}",

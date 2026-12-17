@@ -16,17 +16,18 @@ Last full run: 2026-12-16, live site, garage "Shaalan" (3 branches). Repeat the 
 | Offers | Own branch only, all-branches offer read-only for a branch manager, audience count, not sent before its start | passed, no real send |
 | Pages | Every garage page for each role, English and Arabic, computer and phone width; website, terms, privacy, support, delete account | 322 views, no broken page |
 
-The admin was checked on the same build locally, not live: 48 page views (English, Arabic, computer, phone), and its API by the automated tests.
+The admin was checked live on 2026-12-17: 44 page views (English, Arabic, computer, phone), the Business page and its filters, and the items ticked below. Its API is also covered by the automated tests.
 
 ## 2. To do by hand
 
 Admin (`admin.gearva.online`, super admin):
 
-- [ ] Open the garage "Shaalan": add a service for this garage only. It shows in the garage app after the default services, and not in another garage.
-- [ ] Hide that service. The button goes away.
-- [ ] Messages: send one to "Shaalan" only. The banner shows in the garage app, and the WhatsApp button opens the chat.
+- [x] (2026-12-17) Open the garage "Shaalan": add a service for this garage only. It shows in the garage app after the default services, and not in another garage.
+- [x] (2026-12-17) Hide that service. The button goes away. A page that was already open can still save a job with it.
+- [x] (2026-12-17) Messages: send one to "Shaalan" only. The banner shows in the garage app, and goes when it is taken down.
+- [ ] Messages: the WhatsApp button opens the chat.
 - [ ] Garage page: "Reset by WhatsApp" opens the chat with the owner's link (do not open the link unless you want a new password).
-- [ ] Audit log shows what you just did.
+- [x] (2026-12-17) Audit log shows what you just did.
 
 Real phone, garage app in the browser:
 

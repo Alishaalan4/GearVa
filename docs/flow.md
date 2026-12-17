@@ -239,7 +239,7 @@ flowchart LR
 ```
 
 1. Staff searches and taps the car. If the customer or car does not exist, "Add new" opens the minimal form (name, phone, plate, make, model) and returns to this step.
-2. Staff taps the service type (oil change, brakes, ...). For `OTHER`, they type a custom name (autocomplete from `SERVICE_NAME` suggestions).
+2. Staff taps the service type (oil change, brakes, ...). Switching language keeps the chosen service, and the form page opened without one shows these buttons (step 7.33). For `OTHER`, they type a custom name (autocomplete from `SERVICE_NAME` suggestions).
 3. The form opens **pre-filled**:
    - date and time = now
    - mechanic = logged-in user, branch = user's branch

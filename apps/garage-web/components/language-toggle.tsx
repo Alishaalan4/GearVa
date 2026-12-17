@@ -24,7 +24,8 @@ export function LanguageToggle({
         const next = locale === 'ar' ? 'en' : 'ar';
         // Read by proxy.ts, so links without /en or /ar (emails, bookmarks) open in it.
         document.cookie = `${LOCALE_COOKIE}=${next}; path=/; max-age=${ONE_YEAR_SECONDS}; samesite=lax`;
-        router.replace(pathname, { locale: next });
+        // Keep ?type=, ?token= and the like: without them the page loses what it was opened for.
+        router.replace(`${pathname}${window.location.search}`, { locale: next });
       }}
     >
       {t('switchLanguage')}

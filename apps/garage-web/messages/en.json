@@ -350,7 +350,6 @@
   "quick": {
     "pickService": "Start a service",
     "notAllowed": "Your role cannot record services.",
-    "noService": "Choose a service first.",
     "backToCar": "← {plate}",
     "backToVisit": "← Visit",
     "visitOdometer": "Odometer of this visit: {value}",

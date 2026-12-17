@@ -9,7 +9,7 @@ import { useStaff } from '@/features/auth/use-staff';
 import { Link } from '@/i18n/navigation';
 import { api } from '@/lib/api';
 import { ServiceForm } from './service-form';
-import { canRecordServices } from './service-picker';
+import { ServicePicker, canRecordServices } from './service-picker';
 
 function useVehicle(vehicleId: string | undefined) {
   return useQuery({
@@ -20,7 +20,10 @@ function useVehicle(vehicleId: string | undefined) {
   });
 }
 
-/** flow.md 4.1: quick entry for one car and one service (a new visit). */
+/**
+ * flow.md 4.1: quick entry for one car and one service (a new visit). Opened without a
+ * service (a shortened link), it shows the service buttons instead.
+ */
 export function QuickEntryPage({
   vehicleId,
   serviceTypeId,
@@ -34,7 +37,6 @@ export function QuickEntryPage({
   const vehicle = useVehicle(vehicleId);
 
   if (me && !canRecordServices(me.role)) return <Alert>{t('notAllowed')}</Alert>;
-  if (!serviceTypeId) return <Alert>{t('noService')}</Alert>;
   if (vehicle.isPending) return <p className="text-sm text-muted">{tCommon('loading')}</p>;
   if (vehicle.error) return <ApiErrorAlert error={vehicle.error} />;
   return (
@@ -42,7 +44,11 @@ export function QuickEntryPage({
       <Link href={`/vehicles/${vehicleId}`} className="text-sm text-muted hover:text-ink">
         {t('backToCar', { plate: vehicle.data.plate })}
       </Link>
-      <ServiceForm vehicle={vehicle.data} serviceTypeId={serviceTypeId} />
+      {serviceTypeId ? (
+        <ServiceForm vehicle={vehicle.data} serviceTypeId={serviceTypeId} />
+      ) : (
+        <ServicePicker href={(type) => `/vehicles/${vehicleId}/service?type=${type.id}`} />
+      )}
     </div>
   );
 }
@@ -63,7 +69,6 @@ export function AddServicePage({
   });
   const vehicle = useVehicle(visit.data?.vehicle.id);
 
-  if (!serviceTypeId) return <Alert>{t('noService')}</Alert>;
   if (visit.error ?? vehicle.error) return <ApiErrorAlert error={visit.error ?? vehicle.error} />;
   if (!visit.data || !vehicle.data) {
     return <p className="text-sm text-muted">{tCommon('loading')}</p>;
@@ -73,7 +78,11 @@ export function AddServicePage({
       <Link href={`/visits/${visitId}`} className="text-sm text-muted hover:text-ink">
         {t('backToVisit')}
       </Link>
-      <ServiceForm vehicle={vehicle.data} serviceTypeId={serviceTypeId} visit={visit.data} />
+      {serviceTypeId ? (
+        <ServiceForm vehicle={vehicle.data} serviceTypeId={serviceTypeId} visit={visit.data} />
+      ) : (
+        <ServicePicker href={(type) => `/visits/${visitId}/add?type=${type.id}`} />
+      )}
     </div>
   );
 }

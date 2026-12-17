@@ -17,7 +17,12 @@ export function LanguageToggle({
     <button
       type="button"
       className={className}
-      onClick={() => router.replace(pathname, { locale: locale === 'ar' ? 'en' : 'ar' })}
+      onClick={() =>
+        // Keep ?garageId= and the like, so the page stays the same.
+        router.replace(`${pathname}${window.location.search}`, {
+          locale: locale === 'ar' ? 'en' : 'ar',
+        })
+      }
     >
       {t('switchLanguage')}
     </button>

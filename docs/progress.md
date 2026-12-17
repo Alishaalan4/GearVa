@@ -91,7 +91,7 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.30 Customers and search in one page | Done | cbf441b |
 | 7 | 7.31 Admin sign-in with a recovery code | Done | 7d66c50 |
 | 7 | 7.32 Business page with filters | Done | e65d084 |
-| 7 | 7.33 Switching language keeps the page | Done | (next commit) |
+| 7 | 7.33 Switching language keeps the page | Done | 1840bc5 |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3305,6 +3305,8 @@ User report: the page "Choose a service first." with nothing to tap. Switching l
 
 **Verified:** in a browser on the built app: both set-password pages, the service page with and without a service, the admin audit log, English to Arabic and back; lint, typecheck, format, builds. The API did not change.
 
-**Commit:** (filled in with the next step)
+Live after the push (2026-12-17): both set-password pages, the service page with and without a service ("Shaalan"), English to Arabic and back, the website and the admin sign-in page. Nothing was saved. The admin audit log was checked locally only.
+
+**Commit:** 1840bc5 "Step 7.33: switching language keeps the page"
 
 ---

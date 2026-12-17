@@ -22,6 +22,17 @@ export const adminTotpVerifySchema = z
   });
 export type AdminTotpVerifyInput = z.infer<typeof adminTotpVerifySchema>;
 
+/**
+ * What an admin typed or pasted in the one code box: 6 digits are an app code, 10 letters
+ * and digits (with or without the dash) a recovery code. Spaces are ignored; null = neither.
+ */
+export function parseSecondFactor(text: string): AdminTotpVerifyInput | null {
+  const value = text.replace(/\s/g, '');
+  if (/^\d{6}$/.test(value)) return { code: value };
+  if (/^[0-9a-z]{5}-?[0-9a-z]{5}$/i.test(value)) return { recoveryCode: value };
+  return null;
+}
+
 /** Turning 2FA on: one code from the app proves it was set up correctly. */
 export const adminTotpEnableSchema = z.object({ code: totpCode });
 export type AdminTotpEnableInput = z.infer<typeof adminTotpEnableSchema>;

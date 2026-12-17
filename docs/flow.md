@@ -99,7 +99,7 @@ Same as above. **Two-factor authentication (TOTP) is optional per admin** (decis
 1. `POST /admin/v1/auth/login` (email, password).
    - 2FA off: the session cookies are set at once and the answer is `{ next: "DONE", admin }`.
    - 2FA on: a 5-minute challenge cookie is set and the answer is `{ next: "TOTP_VERIFY" }`. No session yet.
-2. 2FA on: `POST /admin/v1/auth/totp/verify` with `code` (6 digits) or `recoveryCode` opens the session. Each recovery code works once.
+2. 2FA on: `POST /admin/v1/auth/totp/verify` with `code` (6 digits) or `recoveryCode` opens the session. Each recovery code works once. The page has one box for both (step 7.31): 6 digits are sent as `code`, a recovery code (with or without the dash) as `recoveryCode`.
 3. Every completed login writes one `admin.login` audit row.
 4. Turning 2FA on (signed in, Account page): `POST /admin/v1/auth/totp/setup` returns a new secret as an `otpauth://` URI (shown as a QR code) and as text; `POST /admin/v1/auth/totp/enable` with one correct code turns it on and returns 10 recovery codes **once**.
 5. Turning 2FA off (signed in): `POST /admin/v1/auth/totp/disable` with a current code or a recovery code. The secret and recovery codes are deleted.

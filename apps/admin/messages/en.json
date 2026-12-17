@@ -98,13 +98,11 @@
     "title": "Two-factor authentication",
     "expired": "This sign-in step has expired.",
     "restart": "Sign in again",
-    "codeLabel": "6-digit code from your authenticator app",
-    "recoveryLabel": "Recovery code",
+    "codeLabel": "Code from your authenticator app, or a recovery code",
     "submit": "Sign in",
-    "useRecovery": "Use a recovery code instead",
-    "useCode": "Use the code from the app instead",
     "codeInvalid": "Enter the 6 digits shown in the app.",
-    "recoveryInvalid": "Enter a recovery code, for example 3f9a1-c07be."
+    "recoveryHint": "No phone? Enter one of your recovery codes, for example 3f9a1-c07be. Each works once, and only the newest set works.",
+    "codeOrRecoveryInvalid": "Enter the 6 digits from the app, or one recovery code like 3f9a1-c07be."
   },
   "recovery": {
     "title": "Save your recovery codes",

@@ -88,7 +88,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.27 Send an offer to the customers; offers per branch | Done | eb8060b |
 | 7 | 7.28 Admin: services of one garage, no km setting, messages by WhatsApp | Done | 6841b04 |
 | 7 | 7.29 Full test of every role and branch, live; fixes | Done | ffa9427 |
-| 7 | 7.30 Customers and search in one page | Written, awaiting push | |
+| 7 | 7.30 Customers and search in one page | Done | cbf441b |
+| 7 | 7.31 Admin sign-in with a recovery code | Done | (next commit) |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3224,6 +3225,31 @@ User request: customers and search in one page named Customers, search by anythi
 
 **Verified:** all 464 API tests pass; lint, typecheck, format, builds. The built app in a browser: search by name, phone, plate, email, car and Arabic name, one tap to a car, Back, pages, 20 per page, the old address, phone width, Arabic.
 
-**Commit:** _(pending)_ "Step 7.30: customers and search in one page"
+Live after the push (2026-12-16): 59 checks as owner, branch managers, receptionist and mechanic, all passed.
+
+**Commit:** cbf441b "Step 7.30: customers and search in one page"
+
+---
+
+## 7.31 Admin sign-in with a recovery code (2026-12-17)
+
+**Summary**
+User report: the button on the admin 2FA page does not work. True for recovery codes: after "Use a recovery code instead" the form still held the empty 6-digit code, so its check failed and nothing was sent. The 6-digit app code worked. Turning 2FA off with a recovery code (Account page) uses the same form and had the same fault.
+- One box now takes the app code or a recovery code, with or without the dash, capitals or spaces.
+- A hint says each recovery code works once and only the newest set works.
+- The API did not change.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `apps/admin/features/auth/second-factor-form.tsx` | One box |
+| `packages/contracts/src/auth.ts`, `test/second-factor.test.ts` (new) | `parseSecondFactor` tells the two kinds apart, with tests |
+| `apps/admin/messages` | Texts, English and Arabic |
+
+**Doc changes:** flow.md 2.3.
+
+**Verified:** the fault reproduced in a browser on the built app before the fix. After it: app code, recovery code, Arabic, no dash and capitals, a used code (refused), two codes at once (refused), an expired step, turning 2FA off with a recovery code. 93 contracts tests pass; lint, typecheck, format, builds. The API tests were not run again (no API code changed).
+
+**Commit:** (filled in with the next step)
 
 ---

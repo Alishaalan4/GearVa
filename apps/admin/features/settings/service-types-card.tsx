@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { ApiErrorAlert } from '@/components/api-error';
 import { Table, Td } from '@/components/table';
+import { Link } from '@/i18n/navigation';
 import { api, apiPatch, apiPost } from '@/lib/api';
 
 const KEY = ['service-types'] as const;
@@ -128,6 +129,12 @@ export function ServiceTypesCard({ canEdit }: { canEdit: boolean }) {
     <Card title={t('title')}>
       <div className="space-y-4">
         <p className="text-sm text-muted">{t('hint')}</p>
+        <p className="text-sm">
+          {t('oneGarage')}{' '}
+          <Link href="/garages" className="font-semibold text-brand-ink underline">
+            {t('oneGarageLink')}
+          </Link>
+        </p>
         {notice && <Alert tone="success">{notice}</Alert>}
         <ApiErrorAlert error={types.error} />
         <Table

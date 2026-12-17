@@ -1,17 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import {
-  type BusinessView,
   type ExpiringGarages,
   type ExpiringQuery,
   type FailedMessage,
   type FailuresQuery,
-  GARAGE_STATUSES,
-  type GarageStatus,
   type GarageUsage,
   type MonitoredGarage,
   type Paginated,
-  SUBSCRIPTION_PAYMENT_METHODS,
-  type SubscriptionPaymentMethod,
   type UsageQuery,
 } from '@gearva/contracts';
 import type { Garage, Prisma } from '@gearva/database';
@@ -20,15 +15,13 @@ import { paginated, toSkipTake } from '../../common/pagination';
 
 const DAY = 24 * 60 * 60 * 1000;
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
-/** The first instant of the UTC month of `at`, `monthsBack` months earlier. */
-const utcMonthStart = (at: Date, monthsBack = 0) =>
-  new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - monthsBack, 1));
-const monthKey = (at: Date) => at.toISOString().slice(0, 7);
+/** The first instant of the UTC month of `at`. */
+const utcMonthStart = (at: Date) => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
 
 /**
- * Admin monitoring and the business view (flow.md 11.2, 11.5). Everything here is a count
- * or a garage's account data, read with the platform role: the admin never sees a
- * garage's customers, cars or message recipients (flow.md 12), so no access log is needed.
+ * Admin monitoring (flow.md 11.2). Everything here is a count or a garage's account data,
+ * read with the platform role: the admin never sees a garage's customers, cars or message
+ * recipients (flow.md 12), so no access log is needed.
  */
 @Injectable()
 export class AdminMonitoringService {
@@ -129,76 +122,6 @@ export class AdminMonitoringService {
       total,
       query,
     );
-  }
-
-  /** flow.md 11.5: subscription revenue per month and year, and how many garages. */
-  async business(now = new Date()): Promise<BusinessView> {
-    const db = this.platformDb.client;
-    const since = utcMonthStart(now, 11);
-    const lastYearStart = new Date(Date.UTC(now.getUTCFullYear() - 1, 0, 1));
-    const thisYearStart = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
-
-    const payments = await db.subscriptionPayment.findMany({
-      where: { paidAt: { gte: since < lastYearStart ? since : lastYearStart } },
-      select: { amountCents: true, paidAt: true, method: true },
-    });
-    const newGarages = await db.garage.findMany({
-      where: { deletedAt: null, createdAt: { gte: since } },
-      select: { createdAt: true },
-    });
-    const statuses = await db.garage.groupBy({
-      by: ['status'],
-      where: { deletedAt: null },
-      _count: { _all: true },
-    });
-    const paidCount = await db.garage.count({ where: { deletedAt: null, isPaid: true } });
-    const allCount = await db.garage.count({ where: { deletedAt: null } });
-
-    const months = Array.from({ length: 12 }, (_, i) => ({
-      month: monthKey(utcMonthStart(now, 11 - i)),
-      revenueCents: 0,
-      payments: 0,
-      newGarages: 0,
-    }));
-    const byMonth = new Map(months.map((m) => [m.month, m]));
-    const byMethod = Object.fromEntries(SUBSCRIPTION_PAYMENT_METHODS.map((m) => [m, 0])) as Record<
-      SubscriptionPaymentMethod,
-      number
-    >;
-    let revenueThisYearCents = 0;
-    let revenueLastYearCents = 0;
-    for (const p of payments) {
-      const month = byMonth.get(monthKey(p.paidAt));
-      if (month) {
-        month.revenueCents += p.amountCents;
-        month.payments += 1;
-      }
-      if (p.paidAt >= thisYearStart) {
-        revenueThisYearCents += p.amountCents;
-        byMethod[p.method] += p.amountCents;
-      } else if (p.paidAt >= lastYearStart) {
-        revenueLastYearCents += p.amountCents;
-      }
-    }
-    for (const g of newGarages) {
-      const month = byMonth.get(monthKey(g.createdAt));
-      if (month) month.newGarages += 1;
-    }
-    const byStatus = Object.fromEntries(GARAGE_STATUSES.map((s) => [s, 0])) as Record<
-      GarageStatus,
-      number
-    >;
-    for (const s of statuses) byStatus[s.status] = s._count._all;
-
-    return {
-      months,
-      revenueThisYearCents,
-      revenueLastYearCents,
-      byStatus,
-      paid: paidCount,
-      unpaid: allCount - paidCount,
-      byMethod,
-    };
   }
 
   private monitored(g: Garage, usage: Map<string, GarageUsage & { branches: number }>) {

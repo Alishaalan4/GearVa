@@ -21,6 +21,7 @@ import { AdminReminderSettingsService } from './garages/admin-reminder-settings.
 import { AdminGaragesService } from './garages/admin-garages.service';
 import { AdminSubscriptionsService } from './garages/admin-subscriptions.service';
 import { AdminMonitoringController } from './monitoring/admin-monitoring.controller';
+import { AdminBusinessService } from './monitoring/admin-business.service';
 import { AdminMonitoringService } from './monitoring/admin-monitoring.service';
 import { AdminServiceTypesService } from './settings/admin-service-types.service';
 import { AdminUsersController } from './users/admin-users.controller';
@@ -56,6 +57,7 @@ import {
     AdminGarageServicesService,
     AdminSubscriptionsService,
     AdminServiceTypesService,
+    AdminBusinessService,
     AdminMonitoringService,
     AdminApplicationsService,
     AdminUsersService,

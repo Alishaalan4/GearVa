@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type {
+  BusinessPayment,
   BusinessView,
   ExpiringGarages,
   FailedMessage,
@@ -61,6 +62,7 @@ describe('Admin monitoring', () => {
       '/admin/v1/monitoring/usage',
       '/admin/v1/monitoring/failures',
       '/admin/v1/business',
+      '/admin/v1/business/payments',
     ]) {
       await request(app.getHttpServer()).get(url).expect(401);
     }
@@ -228,34 +230,123 @@ describe('Admin monitoring', () => {
     expect(JSON.stringify(res)).not.toMatch(/private@customer|Private Name/);
   });
 
-  it('the business view adds up subscription payments by month and year', async () => {
-    const before = (await asAdmin('/admin/v1/business')).body as BusinessView;
-    expect(before.months).toHaveLength(12);
-    const g = await garage('paying');
-    const recordedBy = await platform.adminUser.findFirstOrThrow();
-    const noon = new Date();
-    await platform.subscriptionPayment.create({
-      data: {
-        garageId: g.garageId,
-        amountCents: 12_345,
-        method: 'CARD',
-        paidAt: noon,
-        periodStart: noon,
-        newExpiryDate: new Date(noon.getTime() + 365 * DAY),
-        recordedById: recordedBy.id,
-      },
+  describe('the business view', () => {
+    const name = `[mon ${run}] biz`;
+    const asked = `q=${encodeURIComponent(name)}&from=2026-01-01&to=2026-03-31`;
+    const view = async (query: string) =>
+      (await asAdmin(`/admin/v1/business?${query}`)).body as BusinessView;
+    const list = async (query: string) =>
+      (await asAdmin(`/admin/v1/business/payments?${query}`)).body as Paginated<BusinessPayment>;
+
+    beforeAll(async () => {
+      const admin = await platform.adminUser.findFirstOrThrow();
+      const pay = (
+        garageId: string,
+        paidOn: string,
+        amountCents: number,
+        method: 'CASH' | 'CARD',
+      ) =>
+        platform.subscriptionPayment.create({
+          data: {
+            garageId,
+            amountCents,
+            method,
+            paidAt: new Date(`${paidOn}T12:00:00Z`),
+            periodStart: new Date(paidOn),
+            newExpiryDate: new Date('2027-01-31'),
+            recordedById: admin.id,
+          },
+        });
+      const one = await garage('biz one', { createdAt: new Date('2025-11-10T10:00:00Z') });
+      const two = await garage('biz two', { createdAt: new Date('2026-02-05T10:00:00Z') });
+      await garage('biz lost', {
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+        status: 'EXPIRED',
+        isPaid: false,
+        expiresAt: null,
+        trialEndsAt: new Date('2026-03-31T23:59:59Z'),
+      });
+      await pay(one.garageId, '2025-12-31', 5_000, 'CASH');
+      await pay(one.garageId, '2026-01-01', 10_000, 'CARD');
+      await pay(two.garageId, '2026-03-31', 2_345, 'CASH');
+      await pay(two.garageId, '2026-04-01', 99_999, 'CASH');
     });
-    const after = (await asAdmin('/admin/v1/business')).body as BusinessView;
-    const thisMonth = noon.toISOString().slice(0, 7);
-    const month = (v: BusinessView) => v.months.find((m) => m.month === thisMonth);
-    expect(after.months.at(-1)?.month).toBe(thisMonth);
-    expect(
-      (month(after)?.revenueCents ?? 0) - (month(before)?.revenueCents ?? 0),
-    ).toBeGreaterThanOrEqual(12_345);
-    expect(after.revenueThisYearCents - before.revenueThisYearCents).toBeGreaterThanOrEqual(12_345);
-    expect(after.byMethod.CARD - before.byMethod.CARD).toBeGreaterThanOrEqual(12_345);
-    expect(month(after)?.newGarages).toBeGreaterThan(0);
-    const total = Object.values(after.byStatus).reduce((a, b) => a + b, 0);
-    expect(after.paid + after.unpaid).toBe(total);
+
+    it('adds up the period: who paid, first payments and renewals, new and lost garages', async () => {
+      const v = await view(asked);
+      expect(v.totals).toEqual({
+        revenueCents: 12_345,
+        payments: 2,
+        payingGarages: 2,
+        firstPayments: 1,
+        renewals: 1,
+        newGarages: 2,
+        lostGarages: 1,
+      });
+      expect(v.series).toEqual([
+        { key: '2026-01', revenueCents: 10_000, payments: 1, newGarages: 1 },
+        { key: '2026-02', revenueCents: 0, payments: 0, newGarages: 1 },
+        { key: '2026-03', revenueCents: 2_345, payments: 1, newGarages: 0 },
+      ]);
+      expect(v.byMethod).toEqual({
+        CASH: { revenueCents: 2_345, payments: 1 },
+        CARD: { revenueCents: 10_000, payments: 1 },
+      });
+      expect(v.topGarages.map((g) => g.name)).toEqual([`${name} one`, `${name} two`]);
+      // The 90 days before.
+      expect(v.previous).toEqual({
+        from: '2025-10-03',
+        to: '2025-12-31',
+        revenueCents: 5_000,
+        payments: 1,
+        newGarages: 1,
+      });
+    });
+
+    it('filters by method and status, and a short period is shown by day', async () => {
+      const cash = await view(`${asked}&method=CASH`);
+      expect(cash.totals).toMatchObject({ revenueCents: 2_345, payments: 1, firstPayments: 1 });
+      const expired = await view(`${asked}&status=EXPIRED`);
+      expect(expired.totals).toMatchObject({ revenueCents: 0, newGarages: 1, lostGarages: 1 });
+      const days = await view(`q=${encodeURIComponent(name)}&from=2026-03-30&to=2026-03-31`);
+      expect(days.series.map((s) => [s.key, s.revenueCents])).toEqual([
+        ['2026-03-30', 0],
+        ['2026-03-31', 2_345],
+      ]);
+    });
+
+    it('lists the payments behind the totals, newest first, with who recorded them', async () => {
+      const all = await list(asked);
+      expect(all.total).toBe(2);
+      expect(all.items.map((p) => [p.garage.name, p.amountCents, p.paidOn, p.isFirst])).toEqual([
+        [`${name} two`, 2_345, '2026-03-31', true],
+        [`${name} one`, 10_000, '2026-01-01', false],
+      ]);
+      expect(all.items[0]?.recordedBy).toBeTruthy();
+      const second = await list(`${asked}&pageSize=1&page=2`);
+      expect(second.items.map((p) => p.amountCents)).toEqual([10_000]);
+    });
+
+    it('without a period shows the last 12 months, and every garage of today', async () => {
+      const v = await view('');
+      expect(v.series).toHaveLength(12);
+      expect(v.to).toBe(new Date().toISOString().slice(0, 10));
+      const total = Object.values(v.now.byStatus).reduce((a, b) => a + b, 0);
+      expect(v.now.paid + v.now.unpaid).toBe(total);
+      expect(v.now.allTime.revenueCents).toBeGreaterThanOrEqual(117_344);
+    });
+
+    it('refuses half a period, a reversed one and more than five years', async () => {
+      for (const q of [
+        'from=2026-01-01',
+        'from=2026-02-01&to=2026-01-01',
+        'from=2015-01-01&to=2026-01-01',
+      ]) {
+        await request(app.getHttpServer())
+          .get(`/admin/v1/business?${q}`)
+          .set('Cookie', cookie)
+          .expect(400);
+      }
+    });
   });
 });

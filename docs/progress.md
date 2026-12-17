@@ -89,7 +89,8 @@ Times are local (Asia/Beirut). Times marked `~` are approximate; commit times ar
 | 7 | 7.28 Admin: services of one garage, no km setting, messages by WhatsApp | Done | 6841b04 |
 | 7 | 7.29 Full test of every role and branch, live; fixes | Done | ffa9427 |
 | 7 | 7.30 Customers and search in one page | Done | cbf441b |
-| 7 | 7.31 Admin sign-in with a recovery code | Done | (next commit) |
+| 7 | 7.31 Admin sign-in with a recovery code | Done | 7d66c50 |
+| 7 | 7.32 Business page with filters | Done | (next commit) |
 | 6 | 6.0 Owner app contract and developer brief (Flutter) | ✅ Done | 2026-11-15 |
 | 6 | 6.1 Owner accounts, invite, set-password and privacy pages | ✅ Done | 2026-11-16 |
 | 6 | 6.2 Owner auth API (login, refresh, logout, forgot password, profile, preferences, delete) | ✅ Done | 2026-11-16 |
@@ -3249,6 +3250,34 @@ User report: the button on the admin 2FA page does not work. True for recovery c
 **Doc changes:** flow.md 2.3.
 
 **Verified:** the fault reproduced in a browser on the built app before the fix. After it: app code, recovery code, Arabic, no dash and capitals, a used code (refused), two codes at once (refused), an expired step, turning 2FA off with a recovery code. 93 contracts tests pass; lint, typecheck, format, builds. The API tests were not run again (no API code changed).
+
+Live after the push: the page sends the code and answers correctly.
+
+**Commit:** 7d66c50 "Step 7.31: admin sign-in with a recovery code"
+
+---
+
+## 7.32 Business page with filters (2026-12-17)
+
+**Summary**
+User request: the admin Business page should look better and show the data: how, who, what, totals, a summary and filters; and how to add a service for one garage only.
+- Filters: period, payment method, garage status, garage name.
+- A summary sentence, four totals compared with the period before, a revenue chart, the garages that paid the most, how they paid, and the garages today.
+- "Who paid": every payment with the garage, amount, first or renewal, day, method, period covered and the admin who recorded it.
+- Services for one garage already existed (7.28) on the garage's page; Settings now says so, with a link.
+
+**Files changed**
+| File | Change |
+|---|---|
+| `apps/api/src/admin/monitoring/admin-business.service.ts` (new), controller, module; `admin-monitoring.service.ts` | The business view in its own service, with filters and the payment list |
+| `packages/contracts/src/monitoring.ts` | The filters and the new answers |
+| `apps/admin/features/business` | The page, filters, charts, payments table |
+| `apps/admin/features/settings/service-types-card.tsx`, `apps/admin/messages` | The link, texts in English and Arabic |
+| `apps/api/test/admin-monitoring.spec.ts` | 5 tests |
+
+**Doc changes:** flow.md 11.5 (rewritten), 11.4.
+
+**Verified:** all 468 API tests pass; lint, typecheck, format, builds. The built app in a browser with sample payments: every filter, clear, half-typed dates, pages, English and Arabic, computer and phone width, the Settings link, the garage card. Not checked on live yet.
 
 **Commit:** (filled in with the next step)
 
